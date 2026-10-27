@@ -94,10 +94,24 @@ export interface FollowerOptions {
    *  not enough to hold a wrong estimate there. Below 0.03 it starts to move
    *  estimates that were right. */
   relocateSupportScore: number;
+  /** While the tracking has been confident (its average confidence is at
+   *  least this) and a whole-song search found the estimate within the last
+   *  `relocateHoldSec`, a few searches that miss it do not move it. Where the
+   *  song repeats the true place drops out of the best three for a few
+   *  searches, and the places that replace it move on like a real chorus.
+   *  Moved by such a run, the follower left a correct place for one 70 s
+   *  away and stayed there for half a minute. An estimate no search has
+   *  found recently is not held, so a start that was wrong still moves. */
+  relocateHoldTrust: number;
+  relocateHoldSec: number;
   /** A song that starts this soon after a stop is the same song going on:
    *  the band went quiet for a few bars, as in a drop-out. */
   resumeWithinSec: number;
 }
+
+/** How much of each update's confidence goes into the running average: about
+ *  five seconds of updates. */
+const TRUST_SMOOTHING = 0.1;
 
 export const DEFAULT_FOLLOWER_OPTIONS: FollowerOptions = {
   windowSec: 20,
@@ -115,6 +129,8 @@ export const DEFAULT_FOLLOWER_OPTIONS: FollowerOptions = {
   relocateChain: 3,
   relocateToleranceSec: 1.5,
   relocateSupportScore: 0.05,
+  relocateHoldTrust: 0.6,
+  relocateHoldSec: 60,
   resumeWithinSec: 20,
 };
 
@@ -379,6 +395,10 @@ export class ScoreFollower {
   #searches: {streamSec: number; peaks: Peak[]}[] = [];
   /** Whole-song searches in a row that found no place near the estimate. */
   #unsupported = 0;
+  /** The tracking's confidence, averaged over the last several seconds. */
+  #trustAverage = 0;
+  /** Stream time of the last whole-song search that found the estimate. */
+  #supportedAtSec = -Infinity;
   /** Where the band was when it last went quiet, or null. */
   #stopped: {streamSec: number; refTimeSec: number; speed: number} | null =
     null;
@@ -409,6 +429,8 @@ export class ScoreFollower {
     this.#confidence = 0;
     this.#searches = [];
     this.#unsupported = 0;
+    this.#trustAverage = 0;
+    this.#supportedAtSec = -Infinity;
     this.#stopped = null;
   }
 
@@ -440,6 +462,8 @@ export class ScoreFollower {
     this.#confidence = 0;
     this.#searches = [];
     this.#unsupported = 0;
+    this.#trustAverage = 0;
+    this.#supportedAtSec = -Infinity;
   }
 
   /** Declares that a song just started: at the top, or where the band was
@@ -563,6 +587,7 @@ export class ScoreFollower {
       Math.min(1, match.margin / this.#opts.decisiveMargin),
     );
     this.#confidence = trust;
+    this.#trustAverage += (trust - this.#trustAverage) * TRUST_SMOOTHING;
 
     if (bootstrapping) {
       this.#refTimeSec = match.refEndSec;
@@ -607,6 +632,8 @@ export class ScoreFollower {
    * searches found a place at the estimate that scored near the best. A
    * chorus that matches another chorus moves on just like the true one, so a
    * chain alone is not enough; the estimate must also have lost its support.
+   * An estimate that tracking is confident in, and that a search found in the
+   * last `relocateHoldSec`, is held through a short run of misses.
    */
   #relocate() {
     const now = this.#lastFrameStreamSec;
@@ -648,6 +675,14 @@ export class ScoreFollower {
           Math.abs(p.refEndSec - predicted) <= 2 * tolerance &&
           p.score >= supportFloor,
       )
+    ) {
+      this.#unsupported = 0;
+      this.#supportedAtSec = now;
+      return;
+    }
+    if (
+      this.#trustAverage >= this.#opts.relocateHoldTrust &&
+      now - this.#supportedAtSec < this.#opts.relocateHoldSec
     ) {
       this.#unsupported = 0;
       return;

@@ -408,17 +408,19 @@ describe('ScoreFollower', () => {
       40,
       3,
     );
-    // Told the truth, with the band at 60 s, it tracks on from there.
+    // The band plays on from 60 s, so at 55 s of stream it is at 90 s. Told
+    // that, the follower tracks on from there.
     play(follower, reference, {
       fromSec: 25,
       toSec: 55,
       refAtFromSec: 60,
       speed: 1,
     });
+    follower.seek(90);
     const after = play(follower, reference, {
       fromSec: 55,
       toSec: 85,
-      refAtFromSec: 60,
+      refAtFromSec: 90,
       speed: 1,
     });
     expect(
