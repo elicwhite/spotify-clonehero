@@ -73,20 +73,66 @@ const OFF_STATE: AutoScrollState = {
 
 /** Hands the caller the microphone audio the follower actually received, as a
  *  WAV download. Development-only; see the worker for why it exists. */
+function download(blob: Blob, fileName: string) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = fileName;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+/** One thing the page learned from the follower, or did to it. Kept so a save
+ *  of the recording can say what the page was told, not only what the
+ *  microphone heard. */
+export type TraceEvent =
+  | {
+      kind: 'position';
+      /** Worker stream time the estimate belongs to. */
+      atStreamSec: number;
+      refTimeSec: number;
+      speed: number;
+      confidence: number;
+      phase: 'idle' | 'bootstrapping' | 'tracking';
+      playing: boolean;
+      /** True when it was dropped: it came before the worker heard a seek. */
+      ignored: boolean;
+    }
+  | {
+      kind: 'seek';
+      /** The reference time the page asked the follower to move to. */
+      refTimeSec: number;
+      /** The chart time the page was showing just before, or null. */
+      shownChartTimeSec: number | null;
+    }
+  | {kind: 'seeked'; atStreamSec: number};
+
+/** Positions come twice a second; this keeps well over the ten minutes of
+ *  audio that a save holds. */
+const TRACE_LIMIT = 6000;
+
+/** Hands the caller the microphone audio the follower actually received, as a
+ *  WAV download, with a JSON file of the trace beside it. Development-only;
+ *  see the worker for why it exists. */
 function downloadRecording(
   pcm: Float32Array,
   sampleRate: number,
   wallClockSec: number,
+  startStreamSec: number,
+  trace: readonly TraceEvent[],
 ) {
-  const blob = encodeWavBlob(pcm, sampleRate, 1);
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
   const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
   const audioSec = Math.round(pcm.length / sampleRate);
-  link.download = `auto-scroll-heard-${stamp}-audio${audioSec}s-wall${Math.round(wallClockSec)}s.wav`;
-  link.click();
-  URL.revokeObjectURL(url);
+  download(
+    encodeWavBlob(pcm, sampleRate, 1),
+    `auto-scroll-heard-${stamp}-audio${audioSec}s-wall${Math.round(wallClockSec)}s.wav`,
+  );
+  download(
+    new Blob([JSON.stringify({startStreamSec, trace})], {
+      type: 'application/json',
+    }),
+    `auto-scroll-trace-${stamp}.json`,
+  );
 }
 
 export function useAutoScroll({
@@ -122,6 +168,12 @@ export function useAutoScroll({
   } | null>(null);
   const [saveRecording, setSaveRecording] = useState<(() => void) | null>(null);
   const sendSeekRef = useRef<((refTimeSec: number) => void) | null>(null);
+  const traceRef = useRef<TraceEvent[]>([]);
+  const record = useCallback((event: TraceEvent) => {
+    const trace = traceRef.current;
+    trace.push(event);
+    if (trace.length > TRACE_LIMIT) trace.splice(0, trace.length - TRACE_LIMIT);
+  }, []);
 
   const getChartTimeSec = useCallback(() => {
     const anchor = anchorRef.current;
@@ -145,9 +197,14 @@ export function useAutoScroll({
         receivedAtMs: performance.now(),
         speed: anchor.speed,
       };
+      record({
+        kind: 'seek',
+        refTimeSec,
+        shownChartTimeSec: getChartTimeSec(),
+      });
       sendSeekRef.current(refTimeSec);
     },
-    [chartDelaySec],
+    [chartDelaySec, getChartTimeSec, record],
   );
 
   useEffect(() => {
@@ -224,14 +281,28 @@ export function useAutoScroll({
             message.pcm,
             message.sampleRate,
             message.wallClockSec,
+            message.startStreamSec,
+            traceRef.current,
           );
           return;
         }
         if (message.type === 'seeked') {
           seeksUnanswered--;
+          record({kind: 'seeked', atStreamSec: message.atStreamSec});
           return;
         }
-        if (message.type !== 'position' || seeksUnanswered > 0) return;
+        if (message.type !== 'position') return;
+        record({
+          kind: 'position',
+          atStreamSec: message.atStreamSec,
+          refTimeSec: message.refTimeSec,
+          speed: message.speed,
+          confidence: message.confidence,
+          phase: message.phase,
+          playing: message.playing,
+          ignored: seeksUnanswered > 0,
+        });
+        if (seeksUnanswered > 0) return;
         if (!message.playing) {
           anchorRef.current = null;
           setState(prev => ({...prev, status: 'listening', confidence: 0}));
@@ -326,7 +397,7 @@ export function useAutoScroll({
       stream?.getTracks().forEach(track => track.stop());
       void context?.close();
     };
-  }, [enabled, audioFiles, songKey]);
+  }, [enabled, audioFiles, songKey, record]);
 
   return {
     ...(enabled ? state : OFF_STATE),

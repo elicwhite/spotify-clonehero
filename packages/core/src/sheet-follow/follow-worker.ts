@@ -51,11 +51,14 @@ export type FollowWorkerResponse =
        *  which is exactly the ambiguity two disagreeing recordings of one
        *  performance leave behind. */
       wallClockSec: number;
+      /** Worker stream time of the first sample of `pcm`, so events that
+       *  carry a stream time (`atStreamSec`) line up with the file. */
+      startStreamSec: number;
     }
   | {type: 'error'; message: string}
   /** The answer to a seek, after which every position is from the new place.
    *  Positions sent before it are from the old one. */
-  | {type: 'seeked'}
+  | {type: 'seeked'; atStreamSec: number}
   | {
       type: 'position';
       phase: 'idle' | 'bootstrapping' | 'tracking';
@@ -184,7 +187,7 @@ self.onmessage = (event: MessageEvent<FollowWorkerRequest>) => {
         break;
       case 'seek':
         follower?.seek(message.refTimeSec);
-        post({type: 'seeked'});
+        post({type: 'seeked', atStreamSec: streamSamples / CHROMA_SAMPLE_RATE});
         break;
       case 'save-recording': {
         const pcm = new Float32Array(recordedSamples);
@@ -202,6 +205,8 @@ self.onmessage = (event: MessageEvent<FollowWorkerRequest>) => {
               firstBlockAtMs === null
                 ? 0
                 : (Date.now() - firstBlockAtMs) / 1000,
+            startStreamSec:
+              (streamSamples - recordedSamples) / CHROMA_SAMPLE_RATE,
           },
           [pcm.buffer],
         );
