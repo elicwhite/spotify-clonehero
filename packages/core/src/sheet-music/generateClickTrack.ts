@@ -1,9 +1,6 @@
-import {Measure} from '@musiccharts/core/sheet-music/convertToVexflow';
-import {
-  generateClickSample,
-  mixSamples,
-} from '@musiccharts/core/preview/clickTrack';
-import type {TrackPcm} from '@musiccharts/core/preview/audioManager';
+import {Measure} from './convertToVexflow';
+import {generateClickSample, mixSamples} from '../preview/clickTrack';
+import type {TrackPcm} from '../preview/audioManager';
 
 export interface ClickOptions {
   clickDuration: number; // Duration (in seconds) of each click sound

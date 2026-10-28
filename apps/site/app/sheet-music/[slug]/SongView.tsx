@@ -54,8 +54,14 @@ import {formatTimeMs} from './formatTime';
 import Image from 'next/image';
 import ChartDetailLayout from '@musiccharts/core/components/chart-detail/ChartDetailLayout';
 import SongHeader from '@musiccharts/core/components/chart-detail/SongHeader';
-import {activeClickVoices, generateClickVoicePcm} from './generateClickTrack';
-import type {ClickVoice, ClickVolumes} from './generateClickTrack';
+import {
+  activeClickVoices,
+  generateClickVoicePcm,
+} from '@musiccharts/core/sheet-music/generateClickTrack';
+import type {
+  ClickVoice,
+  ClickVolumes,
+} from '@musiccharts/core/sheet-music/generateClickTrack';
 import convertToVexFlow from '@musiccharts/core/sheet-music/convertToVexflow';
 import debounce from 'debounce';
 import wholeNote from '@/public/assets/svgs/whole-note.svg';
