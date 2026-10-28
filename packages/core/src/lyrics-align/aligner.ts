@@ -24,6 +24,8 @@ export interface AlignedSyllable {
   text: string;
   /** Viterbi onset of the syllable's first char (RMS-refined). */
   startMs: number;
+  /** Viterbi onset of the syllable's first char, before the RMS refinement. */
+  rawStartMs: number;
   /** Viterbi END frame of the syllable's last char, in ms (no refinement). */
   endMs: number;
   joinNext: boolean;

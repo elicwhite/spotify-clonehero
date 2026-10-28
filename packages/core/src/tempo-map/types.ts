@@ -124,6 +124,11 @@ export interface TempoMapPipelineResult extends PipelineDiagnostics {
   drumOnsetOffsetMs: number | null;
   /** Drum-stem PP beat count (diagnostic). */
   drumStemBeatCount: number;
+  /** Full-mix Beat This! PP beat times in seconds: the tracker's own
+   *  output, before the chart-tuned grid fit. For comparison only. */
+  rawBeats: number[];
+  /** Full-mix Beat This! PP downbeat times in seconds, before the grid fit. */
+  rawDownbeats: number[];
   /**
    * The drum stem the pipeline ran on, planar stereo at 44.1 kHz — whether
    * freshly separated, loaded from the OPFS cache, or supplied by the caller

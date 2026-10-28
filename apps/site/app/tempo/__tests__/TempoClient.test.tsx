@@ -227,6 +227,8 @@ function fakePipelineResult(
     drumOnsetOffsetMs: null,
     fullMixBeatCount: 0,
     drumStemBeatCount: 0,
+    rawBeats: [],
+    rawDownbeats: [],
     meterStats: null,
     drumStemStereo,
   };

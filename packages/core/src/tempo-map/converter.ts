@@ -102,7 +102,7 @@ function betasToTime(
   });
 }
 
-function beatTimes(
+export function beatTimes(
   tempos: TempoEvent[],
   originMs: number,
   endMs: number,
@@ -115,7 +115,7 @@ function beatTimes(
   return betasToTime(arr, tempos, originMs);
 }
 
-function downbeatTimes(
+export function downbeatTimes(
   tempos: TempoEvent[],
   timeSigs: TimeSignatureEvent[],
   originMs: number,

@@ -55,6 +55,8 @@ function makeResult(): PipelineResult {
     drumOnsetOffsetMs: null,
     fullMixBeatCount: 0,
     drumStemBeatCount: 0,
+    rawBeats: [],
+    rawDownbeats: [],
     meterStats: null,
     drumStemStereo: {left: new Float32Array(1), right: new Float32Array(1)},
   };

@@ -456,6 +456,8 @@ async function runTempoMap(req: PipelineRunRequest, withSections: boolean) {
         drumOnsetOffsetMs,
         fullMixBeatCount: fm.pp.beats.length,
         drumStemBeatCount: ds.pp.beats.length,
+        rawBeats: fm.pp.beats,
+        rawDownbeats: fm.pp.downbeats,
         meterStats: computeMeterStats(fm.pp.beats, fm.pp.downbeats),
         drumStemStereo,
       },

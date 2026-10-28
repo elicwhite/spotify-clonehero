@@ -430,6 +430,8 @@ interface AlignedWord {
 interface AlignedSyllable {
   text: string;
   startMs: number;
+  /** Viterbi onset, before the RMS refinement. */
+  rawStartMs: number;
   /** Viterbi END frame of the syllable's last char, in ms (no refinement). */
   endMs: number;
   joinNext: boolean;
@@ -653,11 +655,13 @@ async function handleAlign(vocals16k: Float32Array, lyrics: string) {
         }
       }
       const startMs = (bestFrame / T) * durationMs;
+      const rawStartMs = (startFrame / T) * durationMs;
       const endMs =
         endFrameRaw !== undefined ? (endFrameRaw / T) * durationMs : startMs;
       alignedSyls.push({
         text: syls[si].text,
         startMs,
+        rawStartMs,
         endMs,
         joinNext: syls[si].joinNext,
         newLine: syls[si].newLine,
@@ -667,6 +671,7 @@ async function handleAlign(vocals16k: Float32Array, lyrics: string) {
       alignedSyls.push({
         text: syls[si].text,
         startMs: prev.startMs,
+        rawStartMs: prev.rawStartMs,
         endMs: prev.endMs,
         joinNext: syls[si].joinNext,
         newLine: syls[si].newLine,

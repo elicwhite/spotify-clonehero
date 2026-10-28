@@ -14,7 +14,14 @@ function syl(
   newLine = false,
   endMs?: number,
 ): AlignedSyllable {
-  return {text, startMs, endMs: endMs ?? startMs + 100, joinNext, newLine};
+  return {
+    text,
+    startMs,
+    rawStartMs: startMs,
+    endMs: endMs ?? startMs + 100,
+    joinNext,
+    newLine,
+  };
 }
 
 describe('ReplaceLyricsCommand', () => {

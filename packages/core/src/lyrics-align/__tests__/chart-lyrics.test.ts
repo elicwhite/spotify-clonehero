@@ -12,7 +12,14 @@ function syl(
   newLine = false,
   endMs?: number,
 ): AlignedSyllable {
-  return {text, startMs, endMs: endMs ?? startMs, joinNext, newLine};
+  return {
+    text,
+    startMs,
+    rawStartMs: startMs,
+    endMs: endMs ?? startMs,
+    joinNext,
+    newLine,
+  };
 }
 
 describe('alignedSyllablesToChartLyrics', () => {

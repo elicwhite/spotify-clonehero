@@ -106,6 +106,7 @@ describe('ReplaceLyricsCommand — audio-relative syllable shift (addendum §7)'
     return {
       text,
       startMs,
+      rawStartMs: startMs,
       endMs: endMs ?? startMs + 50,
       joinNext: false,
       newLine: true,
