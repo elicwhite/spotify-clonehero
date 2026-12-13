@@ -96,6 +96,20 @@ describe('fetchAdvanced', () => {
     expect(mockFetch).toHaveBeenCalledTimes(1);
   });
 
+  it('posts only the given filters to the v1 advanced search', async () => {
+    mockFetch.mockResolvedValue(response(200));
+
+    await settle(fetchAdvanced({hash: 'abc'}));
+
+    const [url, init] = mockFetch.mock.calls[0];
+    expect(url).toBe('https://api.enchor.us/v1/search/advanced');
+    expect(JSON.parse(init.body)).toEqual({
+      source: 'api',
+      per_page: 250,
+      hash: 'abc',
+    });
+  });
+
   it('backs off exponentially between attempts', async () => {
     mockFetch.mockResolvedValue(response(500));
     const setTimeoutSpy = jest.spyOn(global, 'setTimeout');

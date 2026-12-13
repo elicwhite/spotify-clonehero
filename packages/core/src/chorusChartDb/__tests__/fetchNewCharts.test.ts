@@ -112,8 +112,12 @@ describe('fetchNewCharts', () => {
 
     expect(charts.map(c => c.name)).toEqual(['song-1', 'song-2', 'song-3']);
     expect(mockFetchAdvanced).toHaveBeenCalledTimes(3);
-    expect(mockFetchAdvanced.mock.calls[1][0]).toMatchObject({chartIdAfter: 2});
-    expect(mockFetchAdvanced.mock.calls[2][0]).toMatchObject({chartIdAfter: 3});
+    expect(mockFetchAdvanced.mock.calls[1][0]).toMatchObject({
+      chartIdAtOrAfter: 3,
+    });
+    expect(mockFetchAdvanced.mock.calls[2][0]).toMatchObject({
+      chartIdAtOrAfter: 4,
+    });
   });
 
   it('keeps paging when a page only contains updates to known songs', async () => {
@@ -260,7 +264,9 @@ describe('fetchNewCharts', () => {
 
     expect(charts.map(c => c.groupId).sort()).toEqual([1, 2, 5]);
     expect(metadata.totalSongs).toBe(3);
-    expect(mockFetchAdvanced.mock.calls[0][0]).toMatchObject({chartIdAfter: 4});
+    expect(mockFetchAdvanced.mock.calls[0][0]).toMatchObject({
+      chartIdAtOrAfter: 5,
+    });
   });
 
   it('lets a seeded chart be replaced by a newer upload of the same song', async () => {

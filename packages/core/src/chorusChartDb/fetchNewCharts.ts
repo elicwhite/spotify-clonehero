@@ -167,57 +167,9 @@ async function fetchSongsAfter(
   lastChartId: number,
 ): Promise<{found: number; data: ChorusApiChart[]}> {
   const response = await fetchAdvanced({
-    // in YYYY-MM-DD format
     modifiedAfter: date.toISOString(),
-    chartIdAfter: lastChartId,
+    chartIdAtOrAfter: lastChartId + 1,
   });
-  // const response = await fetch(PROD_URL, {
-  //   headers: {
-  //     accept: 'application/json, text/plain, */*',
-  //     'accept-language': 'en-US,en;q=0.9',
-  //     'content-type': 'application/json',
-  //   },
-  //   body: JSON.stringify({
-  //     instrument: null,
-  //     difficulty: null,
-  //     drumType: null,
-  //     source: 'website',
-  //     name: {value: '', exact: false, exclude: false},
-  //     artist: {value: '', exact: false, exclude: false},
-  //     album: {value: '', exact: false, exclude: false},
-  //     genre: {value: '', exact: false, exclude: false},
-  //     year: {value: '', exact: false, exclude: false},
-  //     charter: {value: '', exact: false, exclude: false},
-  //     minLength: null,
-  //     maxLength: null,
-  //     minIntensity: null,
-  //     maxIntensity: null,
-  //     minAverageNPS: null,
-  //     maxAverageNPS: null,
-  //     minMaxNPS: null,
-  //     maxMaxNPS: null,
-  //     minYear: null,
-  //     maxYear: null,
-  //     // in YYYY-MM-DD format
-  //     modifiedAfter: date.toISOString(),
-  //     hash: '',
-  //     trackHash: '',
-  //     hasSoloSections: null,
-  //     hasForcedNotes: null,
-  //     hasOpenNotes: null,
-  //     hasTapNotes: null,
-  //     hasLyrics: null,
-  //     hasVocals: null,
-  //     hasRollLanes: null,
-  //     has2xKick: null,
-  //     hasIssues: null,
-  //     hasVideoBackground: null,
-  //     modchart: null,
-  //     chartIdAfter: lastChartId,
-  //     per_page: 250,
-  //   }),
-  //   method: 'POST',
-  // });
 
   if (response.ok) {
     const body: unknown = await response.json();

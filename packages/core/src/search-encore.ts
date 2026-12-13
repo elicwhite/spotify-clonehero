@@ -1,8 +1,10 @@
 import {ChartResponseEncore} from './chartSelection';
 import {ChorusUnavailableError} from './chorus-errors';
 
-const PROD_URL = 'https://api.enchor.us/search/advanced';
-const SEARCH_URL = 'https://api.enchor.us/search';
+// https://docs.enchor.us/share/t5o47xcvg9/p/chorus-encore-api-mw9yIWymT0
+const API_URL = 'https://api.enchor.us/v1';
+const SEARCH_URL = `${API_URL}/search`;
+const ADVANCED_SEARCH_URL = `${API_URL}/search/advanced`;
 
 /** Retries after the initial attempt, so at most 4 requests are made. */
 export const ENCORE_MAX_RETRIES = 3;
@@ -72,7 +74,7 @@ export async function searchEncore(
     instrument: instrument ?? null,
     difficulty: null,
     drumType: null,
-    source: 'website',
+    source: 'api',
     ...(instrument === 'drums' ? {drumsReviewed: false} : {}),
   });
 
@@ -101,44 +103,13 @@ export async function searchAdvanced(options: Object): Promise<EncoreResponse> {
   return processResponse(response);
 }
 
+/**
+ * Advanced search. Every filter is optional, so only the filters a caller
+ * passes are sent.
+ */
 export async function fetchAdvanced(options: Object) {
-  return await postEncore(PROD_URL, {
-    instrument: null,
-    difficulty: null,
-    drumType: null,
-    source: 'website',
-    name: {value: '', exact: false, exclude: false},
-    artist: {value: '', exact: false, exclude: false},
-    album: {value: '', exact: false, exclude: false},
-    genre: {value: '', exact: false, exclude: false},
-    year: {value: '', exact: false, exclude: false},
-    charter: {value: '', exact: false, exclude: false},
-    minLength: null,
-    maxLength: null,
-    minIntensity: null,
-    maxIntensity: null,
-    minAverageNPS: null,
-    maxAverageNPS: null,
-    minMaxNPS: null,
-    maxMaxNPS: null,
-    minYear: null,
-    maxYear: null,
-    // in YYYY-MM-DD format
-    modifiedAfter: null,
-    hash: '',
-    trackHash: '',
-    hasSoloSections: null,
-    hasForcedNotes: null,
-    hasOpenNotes: null,
-    hasTapNotes: null,
-    hasLyrics: null,
-    hasVocals: null,
-    hasRollLanes: null,
-    has2xKick: null,
-    hasIssues: null,
-    hasVideoBackground: null,
-    modchart: null,
-    chartIdAfter: 1,
+  return await postEncore(ADVANCED_SEARCH_URL, {
+    source: 'api',
     per_page: 250,
     ...options,
   });
