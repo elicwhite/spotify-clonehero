@@ -8,6 +8,7 @@ import {
   Files,
 } from '@musiccharts/core/preview/chorus-chart-processing';
 import {searchAdvanced} from '@musiccharts/core/search-encore';
+import {reportChorusError} from '@musiccharts/core/sentry/report-chorus-error';
 import {
   parseLyrics,
   type LyricLine,
@@ -89,6 +90,7 @@ export default function ClientPage({md5}: {md5: string}) {
           songLength,
         });
       } catch (err) {
+        reportChorusError(err);
         if (!cancelled) {
           setError(err instanceof Error ? err.message : 'Failed to load chart');
         }

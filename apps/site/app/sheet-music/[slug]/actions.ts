@@ -2,6 +2,7 @@
 
 import {createClient} from '@musiccharts/core/supabase/server';
 import {searchAdvanced} from '@musiccharts/core/search-encore';
+import {reportChorusError} from '@musiccharts/core/sentry/report-chorus-error';
 import {SupabaseClient} from '@supabase/supabase-js';
 import {Database} from '@musiccharts/core/supabase/database.types';
 
@@ -35,6 +36,7 @@ async function ensureSongExists(
     if (upErr) return {ok: false, error: upErr.message};
     return {ok: true};
   } catch (e: any) {
+    reportChorusError(e);
     return {ok: false, error: e?.message ?? 'Failed to fetch song'};
   }
 }

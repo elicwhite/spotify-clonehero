@@ -19,6 +19,7 @@ import {
   preFilterInstruments,
 } from '@musiccharts/core/components/ChartInstruments';
 import {EncoreResponse, searchEncore} from '@musiccharts/core/search-encore';
+import {reportChorusError} from '@musiccharts/core/sentry/report-chorus-error';
 import {getSheetMusicUrl} from '@musiccharts/core/song-urls/buildSheetMusicUrl';
 
 // const DifficultyBadge = ({
@@ -137,6 +138,7 @@ export default function Search({
           setSearchFailed(false);
         } catch (error) {
           console.error('Chart search failed', error);
+          reportChorusError(error);
           setSearchFailed(true);
         }
       }, 500),
@@ -208,6 +210,7 @@ export default function Search({
       } catch (error) {
         if (cancelled) return;
         console.error('Chart search failed', error);
+        reportChorusError(error);
         setSearchFailed(true);
       } finally {
         fetchInFlightRef.current = false;

@@ -23,6 +23,7 @@ import {
   searchEncore,
   searchAdvanced,
 } from '@musiccharts/core/search-encore';
+import {reportChorusError} from '@musiccharts/core/sentry/report-chorus-error';
 import type {ChartResponseEncore} from '@musiccharts/core/chartSelection';
 import {
   findAudioFiles,
@@ -152,7 +153,10 @@ export default function Search({
         toast.error('Chart not found');
         setMd5Param(null);
       }
-    })().catch(() => toast.error('Failed to load chart'));
+    })().catch(error => {
+      reportChorusError(error);
+      toast.error('Failed to load chart');
+    });
   }, [md5Param, preview, loadingChart, loadEncoreChart, setMd5Param]);
 
   // Infinite scroll — same shape as app/sheet-music/Search.tsx.

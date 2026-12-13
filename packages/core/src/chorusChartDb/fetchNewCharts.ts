@@ -1,5 +1,6 @@
 import {parseRateLimit} from 'ratelimit-header-parser';
 import {fetchAdvanced} from '../search-encore';
+import {chorusResponseError} from '../chorus-errors';
 import {
   isNewerChorusChart,
   toChorusChartDbRow,
@@ -204,9 +205,7 @@ async function fetchSongsAfter(
     // Other 5xx responses are already retried and turned into a
     // ChorusUnavailableError inside search-encore, so what is left here is a
     // client error or a 504 (the search ran too long), both worth reporting.
-    throw new Error(
-      `Fetching charts from Chorus failed with status ${response.status}: ${response.statusText}`,
-    );
+    throw await chorusResponseError(response);
   }
 }
 

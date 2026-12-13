@@ -317,7 +317,7 @@ describe('fetchNewCharts', () => {
     });
 
     await expect(fetchNewCharts(new Date(0), 1, () => {})).rejects.toThrow(
-      'status 400',
+      'Chorus responded 400: Bad Request',
     );
   });
 });

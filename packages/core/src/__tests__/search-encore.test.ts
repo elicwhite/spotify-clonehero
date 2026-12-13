@@ -1,4 +1,8 @@
-import {ENCORE_MAX_RETRIES, fetchAdvanced} from '../search-encore';
+import {
+  ENCORE_MAX_RETRIES,
+  fetchAdvanced,
+  searchAdvanced,
+} from '../search-encore';
 import {isChorusUnavailableError} from '../chorus-errors';
 
 const mockFetch = jest.fn();
@@ -145,5 +149,26 @@ describe('fetchAdvanced', () => {
     expect(setTimeoutSpy.mock.calls.map(call => call[1])).toEqual([
       1000, 2000, 4000,
     ]);
+  });
+});
+
+describe('searchAdvanced', () => {
+  it('throws an error that carries the reason Encore gave for a 400', async () => {
+    mockFetch.mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          message: ['property chartIdAfter should not exist'],
+          error: 'Bad Request',
+          statusCode: 400,
+        }),
+        {status: 400},
+      ),
+    );
+
+    await expect(searchAdvanced({chartIdAfter: 1})).rejects.toMatchObject({
+      name: 'ChorusResponseError',
+      status: 400,
+      message: 'Chorus responded 400: property chartIdAfter should not exist',
+    });
   });
 });

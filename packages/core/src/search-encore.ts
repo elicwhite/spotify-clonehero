@@ -1,5 +1,5 @@
 import {ChartResponseEncore} from './chartSelection';
-import {ChorusUnavailableError} from './chorus-errors';
+import {chorusResponseError, ChorusUnavailableError} from './chorus-errors';
 
 // https://docs.enchor.us/share/t5o47xcvg9/p/chorus-encore-api-mw9yIWymT0
 const API_URL = 'https://api.enchor.us/v1';
@@ -104,9 +104,7 @@ export async function searchEncore(
 
 async function processResponse(response: Response) {
   if (!response.ok) {
-    throw new Error(
-      `Search failed with status ${response.status}: ${response.statusText}`,
-    );
+    throw await chorusResponseError(response);
   }
 
   const json = await response.json();
