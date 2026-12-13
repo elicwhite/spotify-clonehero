@@ -5,8 +5,10 @@ import {
 
 /**
  * Search Enchor for charts with lyrics. Searches both name and artist
- * fields in parallel so "green day" finds songs BY Green Day as well
- * as songs with "green day" in the title.
+ * fields so "green day" finds songs BY Green Day as well as songs with
+ * "green day" in the title. The two searches run one after the other:
+ * Encore runs an advanced search only while no other search from the same
+ * IP address is running, and answers the second of two parallel ones with 503.
  */
 export async function searchKaraoke(query: string): Promise<EncoreResponse> {
   if (!query) {
@@ -14,18 +16,16 @@ export async function searchKaraoke(query: string): Promise<EncoreResponse> {
     return dedupeResponse(results);
   }
 
-  const [byName, byArtist] = await Promise.all([
-    searchAdvanced({
-      name: {value: query, exact: false, exclude: false},
-      hasLyrics: true,
-      per_page: 50,
-    }),
-    searchAdvanced({
-      artist: {value: query, exact: false, exclude: false},
-      hasLyrics: true,
-      per_page: 50,
-    }),
-  ]);
+  const byName = await searchAdvanced({
+    name: {value: query, exact: false, exclude: false},
+    hasLyrics: true,
+    per_page: 50,
+  });
+  const byArtist = await searchAdvanced({
+    artist: {value: query, exact: false, exclude: false},
+    hasLyrics: true,
+    per_page: 50,
+  });
 
   const combined = [...byName.data, ...byArtist.data];
   const deduped = Array.from(new Map(combined.map(c => [c.md5, c])).values());
