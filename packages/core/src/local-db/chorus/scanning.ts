@@ -12,12 +12,13 @@ export async function createScanSession(
   trx: Transaction<DB>,
   scanSinceTime: Date,
   lastChartId: number,
+  startedAt: string = nowIso(),
 ): Promise<number> {
   const result = await trx
     .insertInto('chorus_scan_sessions')
     .values({
       status: 'in_progress',
-      started_at: nowIso(),
+      started_at: startedAt,
       scan_since_time: scanSinceTime.toISOString(),
       last_chart_id: lastChartId,
     })

@@ -8,7 +8,7 @@ import {ChorusUnavailableError} from '../../chorus-errors';
 const mockGetServerChartsDataVersion = jest.fn(async () => 1);
 const mockGetChartsDataVersion = jest.fn(async () => 1);
 const mockFetchNewCharts = jest.fn();
-const mockGetLastScanSession = jest.fn(async () => null);
+const mockGetLastScanSession = jest.fn<Promise<unknown>, []>(async () => null);
 const mockLoadChartDbDump = jest.fn();
 let mockTransactionCommitted = false;
 
@@ -109,6 +109,26 @@ describe('useChorusChartDb', () => {
     });
 
     await waitFor(() => expect(result.current[0].status).toBe('complete'));
+  });
+
+  it('scans from where the last completed scan started', async () => {
+    mockGetLastScanSession.mockResolvedValue({
+      status: 'completed',
+      started_at: '2026-12-01T00:00:00.000Z',
+      completed_at: '2026-12-01T00:05:00.000Z',
+    });
+    mockFetchNewCharts.mockResolvedValue({charts: [], metadata: {}});
+
+    const {result} = renderHook(() => useChorusChartDb());
+    await act(async () => {
+      await result.current[1](new AbortController());
+    });
+
+    expect(mockFetchNewCharts).toHaveBeenCalledWith(
+      new Date('2026-12-01T00:00:00.000Z'),
+      1,
+      expect.any(Function),
+    );
   });
 
   it('does not commit a catalog replacement when the dump fetch fails', async () => {

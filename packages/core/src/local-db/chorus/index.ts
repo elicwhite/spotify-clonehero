@@ -276,7 +276,9 @@ export async function replaceChorusCatalog(
     .where('key', '=', 'charts_data_version')
     .execute();
   await upsertCharts(db, charts);
-  const scanId = await createScanSession(db, new Date(lastRun), 1);
+  // The dump stands in for a scan that started at `lastRun`, which is where
+  // the next scan picks up.
+  const scanId = await createScanSession(db, new Date(lastRun), 1, lastRun);
   await completeScanSession(db, scanId, lastRun);
   await setChartsDataVersion(db, dataVersion);
 }

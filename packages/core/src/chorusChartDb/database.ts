@@ -116,35 +116,32 @@ export function useChorusChartDb(): [
   return [progress, run];
 }
 
+/**
+ * The whole scan runs in one transaction, so it either lands completely or not
+ * at all, and there is never a partial scan to resume: each scan starts from
+ * the last completed one.
+ */
 async function getUpdatedCharts(
   onEachResponse: Parameters<typeof fetchNewCharts>[2],
 ) {
-  // Determine the point-in-time to scan from
-  // Prefer the last successful scan time recorded in metadata
+  // A completed scan saw every chart modified before it started. Charts
+  // modified while it ran may have landed at ids it had already passed, so the
+  // next scan starts from its start time, not its completion time.
   const lastScanSession = await getLastScanSession();
-  let scan_since_time = new Date(0);
-  let last_chart_id = 1;
+  const modifiedAfter =
+    lastScanSession?.status === 'completed'
+      ? new Date(lastScanSession.started_at)
+      : new Date(0);
 
-  if (lastScanSession?.status === 'completed') {
-    scan_since_time = new Date(lastScanSession.completed_at ?? 0);
-    last_chart_id = 1;
-  } else if (lastScanSession?.status === 'in_progress') {
-    scan_since_time = new Date(lastScanSession.started_at);
-    last_chart_id = lastScanSession.last_chart_id ?? 1;
-  }
-
-  // Start a new scan session
   const db = await getLocalDb();
   await db.transaction().execute(async trx => {
-    const id = await createScanSession(trx, scan_since_time, last_chart_id);
+    const id = await createScanSession(trx, modifiedAfter, 1);
 
     let updatePromises = Promise.resolve();
 
-    await fetchNewCharts(scan_since_time, last_chart_id, (json, stats) => {
-      // Store charts and update scan progress
+    await fetchNewCharts(modifiedAfter, 1, (json, stats) => {
       updatePromises = updatePromises.then(async () => {
         await upsertCharts(trx, json);
-        last_chart_id = stats.lastChartId;
         await updateScanProgress(trx, id, stats.lastChartId);
       });
 
@@ -153,7 +150,6 @@ async function getUpdatedCharts(
 
     await updatePromises;
 
-    // Mark the scan session as completed
     await completeScanSession(trx, id);
   });
 }

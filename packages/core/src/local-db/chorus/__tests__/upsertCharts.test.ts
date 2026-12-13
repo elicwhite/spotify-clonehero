@@ -219,9 +219,20 @@ it('replaces the catalog and seeds the scan cutoff atomically', async () => {
       {key: 'charts_data_version', value: '6'},
       {key: 'last_successful_scan', value: '2026-08-12T01:00:00.000Z'},
     ]);
+    // The next scan starts from the session's start time, so the dump's
+    // session must start at the dump's cutoff, not at install time.
     await expect(
-      db.selectFrom('chorus_scan_sessions').selectAll().execute(),
-    ).resolves.toHaveLength(1);
+      db
+        .selectFrom('chorus_scan_sessions')
+        .select(['status', 'started_at', 'completed_at'])
+        .execute(),
+    ).resolves.toEqual([
+      {
+        status: 'completed',
+        started_at: '2026-08-12T01:00:00.000Z',
+        completed_at: '2026-08-12T01:00:00.000Z',
+      },
+    ]);
   } finally {
     await db.destroy();
   }
