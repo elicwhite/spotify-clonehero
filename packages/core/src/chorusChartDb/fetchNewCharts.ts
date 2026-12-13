@@ -247,7 +247,7 @@ async function fetchChartPage(
     if (msTillResult > 0) {
       console.log(
         'Rate limited, waiting',
-        Math.round(msTillResult / 4),
+        Math.round(msTillResult / 1000),
         'seconds',
       );
       await delay(msTillResult);
