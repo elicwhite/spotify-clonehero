@@ -201,9 +201,9 @@ async function fetchSongsAfter(
     }
     return await fetchSongsAfter(date, lastChartId);
   } else {
-    // 5xx responses are already retried and turned into a
-    // ChorusUnavailableError inside search-encore, so anything left here is a
-    // client error worth reporting.
+    // Other 5xx responses are already retried and turned into a
+    // ChorusUnavailableError inside search-encore, so what is left here is a
+    // client error or a 504 (the search ran too long), both worth reporting.
     throw new Error(
       `Fetching charts from Chorus failed with status ${response.status}: ${response.statusText}`,
     );

@@ -21,10 +21,26 @@ function delay(ms: number) {
 }
 
 /**
+ * The wait that a 503 asks for, in milliseconds, or 0 when it names none.
+ * Encore sends it as `X-Search-Backoff-Ms` and as `Retry-After` in seconds.
+ */
+function requestedBackoffMs(response: Response): number {
+  const backoffMs = Number(response.headers.get('X-Search-Backoff-Ms'));
+  if (Number.isFinite(backoffMs) && backoffMs > 0) return backoffMs;
+  const retryAfterSeconds = Number(response.headers.get('Retry-After'));
+  if (Number.isFinite(retryAfterSeconds) && retryAfterSeconds > 0) {
+    return retryAfterSeconds * 1000;
+  }
+  return 0;
+}
+
+/**
  * POSTs to the Encore API, retrying server errors (5xx) and network failures
- * with exponential backoff. Rate limits (429) and other 4xx responses are
- * returned as-is so callers can handle them; a request that never succeeds
- * throws a {@link ChorusUnavailableError}.
+ * with exponential backoff, and waiting at least as long as a 503 asks.
+ * Rate limits (429), other 4xx responses, and 504 are returned as-is so
+ * callers can handle them: Encore sends 504 for a search that runs too long,
+ * and the same search would run too long again. A request that never
+ * succeeds throws a {@link ChorusUnavailableError}.
  */
 async function postEncore(url: string, body: Object): Promise<Response> {
   for (let attempt = 0; ; attempt++) {
@@ -48,7 +64,7 @@ async function postEncore(url: string, body: Object): Promise<Response> {
       continue;
     }
 
-    if (response.status < 500) {
+    if (response.status < 500 || response.status === 504) {
       return response;
     }
 
@@ -59,7 +75,12 @@ async function postEncore(url: string, body: Object): Promise<Response> {
     console.log(
       `Chorus responded ${response.status}, retrying (attempt ${attempt + 1} of ${ENCORE_MAX_RETRIES})`,
     );
-    await delay(ENCORE_RETRY_BASE_MS * 2 ** attempt);
+    await delay(
+      Math.max(
+        ENCORE_RETRY_BASE_MS * 2 ** attempt,
+        requestedBackoffMs(response),
+      ),
+    );
   }
 }
 

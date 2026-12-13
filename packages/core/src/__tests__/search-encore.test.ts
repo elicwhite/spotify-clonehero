@@ -3,8 +3,13 @@ import {isChorusUnavailableError} from '../chorus-errors';
 
 const mockFetch = jest.fn();
 
-function response(status: number) {
-  return {ok: status >= 200 && status < 300, status, statusText: 'x'};
+function response(status: number, headers: Record<string, string> = {}) {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    statusText: 'x',
+    headers: new Headers(headers),
+  };
 }
 
 /** Runs `promise` to settlement while draining the backoff timers. */
@@ -108,6 +113,27 @@ describe('fetchAdvanced', () => {
       per_page: 250,
       hash: 'abc',
     });
+  });
+
+  it('returns a 504 without retrying, since the same search times out again', async () => {
+    mockFetch.mockResolvedValue(response(504));
+
+    await expect(settle(fetchAdvanced({}))).resolves.toMatchObject({
+      status: 504,
+    });
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('waits at least as long as a 503 asks', async () => {
+    mockFetch
+      .mockResolvedValueOnce(response(503, {'X-Search-Backoff-Ms': '7500'}))
+      .mockResolvedValueOnce(response(503, {'Retry-After': '9'}))
+      .mockResolvedValue(response(200));
+    const setTimeoutSpy = jest.spyOn(global, 'setTimeout');
+
+    await settle(fetchAdvanced({}));
+
+    expect(setTimeoutSpy.mock.calls.map(call => call[1])).toEqual([7500, 9000]);
   });
 
   it('backs off exponentially between attempts', async () => {
