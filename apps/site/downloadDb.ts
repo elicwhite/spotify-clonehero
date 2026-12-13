@@ -27,7 +27,8 @@ import type {ChorusChartDbRow} from '@musiccharts/core/chorusChartDb/types';
  *                                     published dump, then merge into it
  *
  * Incremental runs are what the daily schedule uses: a handful of requests
- * instead of ~400. They only ever add or replace charts, so charts deleted from
+ * instead of ~400. They fetch the charts modified since the published dump,
+ * and every chart Encore indexed after it whatever its `modifiedTime`. They only ever add or replace charts, so charts deleted from
  * Chorus linger — the monthly full run is what clears those out.
  *
  * An unfinished run directory under `raw_db_files/` is always resumed, and the
@@ -124,6 +125,7 @@ async function run() {
       // An incremental run only asks for what changed since the dump it builds
       // on. A full crawl asks for everything.
       afterTime: baseManifest?.lastRun ?? START_TIME.toISOString(),
+      knownMaxChartId: baseManifest?.maxChartId ?? 0,
       runStartTime: runStartTime.toISOString(),
       base: baseManifest && {
         version: baseManifest.version,
@@ -147,7 +149,7 @@ async function run() {
   console.log(
     state.base == null
       ? 'Running a full crawl'
-      : `Running incrementally on top of ${state.base.version}, fetching charts modified after ${state.afterTime}`,
+      : `Running incrementally on top of ${state.base.version}, fetching charts modified after ${state.afterTime} and every chart above id ${state.knownMaxChartId}`,
   );
 
   if (SAVE_RAW_FILES) {
@@ -156,8 +158,11 @@ async function run() {
   }
 
   const {charts, metadata} = await fetchNewCharts(
-    new Date(state.afterTime),
-    state.lastChartId,
+    {
+      modifiedAfter: new Date(state.afterTime),
+      knownMaxChartId: state.knownMaxChartId,
+      lastChartId: state.lastChartId,
+    },
     (json, stats) => {
       if (!SAVE_RAW_FILES) {
         return;

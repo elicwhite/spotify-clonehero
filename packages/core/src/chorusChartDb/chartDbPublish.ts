@@ -50,6 +50,7 @@ export function buildManifest(input: {
   version: string;
   dataVersion: number;
   lastRun: string;
+  maxChartId: number;
   totalSongs: number;
   contentSha256: string;
   compressedBytes: number;

@@ -6,6 +6,7 @@ const manifest = {
   version: '2026-08-13T00-00-00-000Z',
   dataVersion: 6,
   lastRun: '2026-08-13T00:00:00.000Z',
+  maxChartId: 1,
   totalSongs: 1,
   contentSha256: 'digest',
 };

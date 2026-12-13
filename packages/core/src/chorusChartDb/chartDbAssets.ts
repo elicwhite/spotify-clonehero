@@ -37,7 +37,7 @@ export const CHART_DB_DUMP_FILE_NAME = 'charts.json.gz';
  * Ordinary daily crawls do not touch it: those are picked up from
  * `manifest.lastRun` and the client's own incremental scan.
  */
-export const CHART_DB_DATA_VERSION = 6;
+export const CHART_DB_DATA_VERSION = 7;
 
 export type ChartDbManifest = {
   /** Identifies this dump; also its key prefix under `charts/`. */
@@ -46,6 +46,12 @@ export type ChartDbManifest = {
   dataVersion: number;
   /** `modifiedAfter` cutoff a client resumes its own scanning from. */
   lastRun: string;
+  /**
+   * The highest Encore chart id the run that built this dump saw. A client
+   * fetches every chart above it whatever its `modifiedTime`; see
+   * `ChartScanRange`.
+   */
+  maxChartId: number;
   /** Not verified — `contentSha256` already proves the dump byte for byte.
    *  Carried so the manifest is legible to a human opening it. */
   totalSongs: number;
@@ -106,9 +112,9 @@ export function chartDbVersionFromDate(date: Date): string {
 /**
  * The manifest is the one thing here written by a different process at a
  * different time than the code reading it, so its shape is worth checking.
- * Only two fields can fail quietly, though: a missing `dataVersion` would skip
- * the generation check, and an unparseable `lastRun` becomes the client's scan
- * cutoff and silently leaves a hole in its catalog. A bad `version` 404s and a
+ * Only three fields can fail quietly, though: a missing `dataVersion` would
+ * skip the generation check, and an unparseable `lastRun` or `maxChartId`
+ * becomes the client's scan cutoff and silently leaves a hole in its catalog. A bad `version` 404s and a
  * bad `contentSha256` fails the checksum, both loudly enough on their own.
  */
 export function parseChartDbManifest(value: unknown): ChartDbManifest {
@@ -123,6 +129,11 @@ export function parseChartDbManifest(value: unknown): ChartDbManifest {
   if (Number.isNaN(Date.parse(manifest.lastRun))) {
     throw new Error(
       `Chart DB manifest has an unparseable lastRun: ${manifest.lastRun}`,
+    );
+  }
+  if (!Number.isInteger(manifest.maxChartId) || manifest.maxChartId < 0) {
+    throw new Error(
+      `Chart DB manifest has an invalid maxChartId: ${manifest.maxChartId}`,
     );
   }
 
@@ -186,6 +197,8 @@ export type ChartDbDump = {
   charts: ChorusChartDbRow[];
   /** What the client should scan from to catch up with Chorus. */
   lastRun: string;
+  /** The highest chart id the dump covers. */
+  maxChartId: number;
 };
 
 /**
@@ -214,6 +227,7 @@ export async function loadChartDbDump(
   return {
     charts,
     lastRun: manifest.lastRun,
+    maxChartId: manifest.maxChartId,
   };
 }
 

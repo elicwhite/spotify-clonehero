@@ -1,4 +1,7 @@
-import fetchNewCharts from '../fetchNewCharts';
+import fetchNewCharts, {
+  NEW_CHART_ID_OVERLAP,
+  type ChartScanRange,
+} from '../fetchNewCharts';
 import {filterKeys} from '../types';
 
 const mockFetchAdvanced = jest.fn();
@@ -42,6 +45,31 @@ function respondWith(pages: TestChart[][]) {
     mockFetchAdvanced.mockResolvedValueOnce(okResponse(page));
   }
   mockFetchAdvanced.mockResolvedValue(okResponse([]));
+}
+
+/** A full crawl resumed after `lastChartId`. */
+function fullCrawl(lastChartId: number): ChartScanRange {
+  return {modifiedAfter: new Date(0), knownMaxChartId: 0, lastChartId};
+}
+
+/**
+ * Answers like Encore's advanced search over `catalog`: ascending chart ids
+ * from `chartIdAtOrAfter`, filtered by `modifiedAfter` when it is sent.
+ */
+function serveCatalog(catalog: TestChart[], perPage = 3) {
+  mockFetchAdvanced.mockImplementation(
+    async (options: {modifiedAfter?: string; chartIdAtOrAfter: number}) => {
+      const matching = catalog
+        .filter(c => c.chartId >= options.chartIdAtOrAfter)
+        .filter(
+          c =>
+            options.modifiedAfter == null ||
+            Date.parse(c.modifiedTime) > Date.parse(options.modifiedAfter),
+        )
+        .sort((a, b) => a.chartId - b.chartId);
+      return okResponse(matching.slice(0, perPage), matching.length);
+    },
+  );
 }
 
 beforeEach(() => {
@@ -108,7 +136,7 @@ describe('fetchNewCharts', () => {
       [chart({chartId: 3})],
     ]);
 
-    const {charts} = await fetchNewCharts(new Date(0), 1, () => {});
+    const {charts} = await fetchNewCharts(fullCrawl(1), () => {});
 
     expect(charts.map(c => c.name)).toEqual(['song-1', 'song-2', 'song-3']);
     expect(mockFetchAdvanced).toHaveBeenCalledTimes(3);
@@ -140,7 +168,7 @@ describe('fetchNewCharts', () => {
       [chart({chartId: 30, groupId: 8})],
     ]);
 
-    const {charts} = await fetchNewCharts(new Date(0), 1, () => {});
+    const {charts} = await fetchNewCharts(fullCrawl(1), () => {});
 
     expect(charts).toHaveLength(2);
     expect(charts.find(c => c.groupId === 7)!.modifiedTime).toBe(
@@ -168,7 +196,7 @@ describe('fetchNewCharts', () => {
       ],
     ]);
 
-    const {charts} = await fetchNewCharts(new Date(0), 1, () => {});
+    const {charts} = await fetchNewCharts(fullCrawl(1), () => {});
 
     expect(charts).toHaveLength(2);
     expect(charts.find(c => c.groupId === -7)!.modifiedTime).toBe(
@@ -185,7 +213,7 @@ describe('fetchNewCharts', () => {
       ],
     ]);
 
-    const {charts} = await fetchNewCharts(new Date(0), 1, () => {});
+    const {charts} = await fetchNewCharts(fullCrawl(1), () => {});
 
     expect(charts).toHaveLength(3);
   });
@@ -208,7 +236,7 @@ describe('fetchNewCharts', () => {
       ],
     ]);
 
-    const {charts} = await fetchNewCharts(new Date(0), 1, () => {});
+    const {charts} = await fetchNewCharts(fullCrawl(1), () => {});
 
     expect(charts).toHaveLength(1);
     expect(charts[0].md5).toBe('z-version');
@@ -219,7 +247,7 @@ describe('fetchNewCharts', () => {
       okResponse([chart({chartId: 5, groupId: 5})]),
     );
 
-    await fetchNewCharts(new Date(0), 5, () => {});
+    await fetchNewCharts(fullCrawl(5), () => {});
 
     expect(mockFetchAdvanced).toHaveBeenCalledTimes(1);
   });
@@ -231,7 +259,7 @@ describe('fetchNewCharts', () => {
     ]);
 
     const seen: number[] = [];
-    await fetchNewCharts(new Date(0), 1, (_json, stats) => {
+    await fetchNewCharts(fullCrawl(1), (_json, stats) => {
       seen.push(stats.lastChartId);
     });
 
@@ -241,7 +269,7 @@ describe('fetchNewCharts', () => {
   it('merges seeded charts from an interrupted run into the result', async () => {
     respondWith([[chart({chartId: 5, groupId: 5})]]);
 
-    const {charts, metadata} = await fetchNewCharts(new Date(0), 4, () => {}, {
+    const {charts, metadata} = await fetchNewCharts(fullCrawl(4), () => {}, {
       seedCharts: [
         {
           groupId: 1,
@@ -280,7 +308,7 @@ describe('fetchNewCharts', () => {
       ],
     ]);
 
-    const {charts, metadata} = await fetchNewCharts(new Date(0), 4, () => {}, {
+    const {charts, metadata} = await fetchNewCharts(fullCrawl(4), () => {}, {
       seedCharts: [
         {
           groupId: 1,
@@ -302,7 +330,7 @@ describe('fetchNewCharts', () => {
   it('keeps the original run start time when resuming', async () => {
     respondWith([[]]);
 
-    const {metadata} = await fetchNewCharts(new Date(0), 1, () => {}, {
+    const {metadata} = await fetchNewCharts(fullCrawl(1), () => {}, {
       runStartTime: new Date('2026-05-05T00:00:00.000Z'),
     });
 
@@ -316,8 +344,116 @@ describe('fetchNewCharts', () => {
       statusText: 'Bad Request',
     });
 
-    await expect(fetchNewCharts(new Date(0), 1, () => {})).rejects.toThrow(
+    await expect(fetchNewCharts(fullCrawl(1), () => {})).rejects.toThrow(
       'Chorus responded 400: Bad Request',
     );
+  });
+
+  describe('incremental scans', () => {
+    const cutoff = new Date('2026-06-01T00:00:00.000Z');
+    const old = '2026-01-01T00:00:00.000Z';
+    const recent = '2026-07-01T00:00:00.000Z';
+    const knownMaxChartId = 2000;
+    const unfilteredFromId = knownMaxChartId - NEW_CHART_ID_OVERLAP;
+
+    const catalog = [
+      chart({chartId: 10, modifiedTime: old}),
+      chart({chartId: 20, modifiedTime: recent}),
+      chart({chartId: 30, modifiedTime: old}),
+      chart({chartId: 40, modifiedTime: recent}),
+      chart({chartId: unfilteredFromId + 10, modifiedTime: old}),
+      chart({chartId: knownMaxChartId, modifiedTime: recent}),
+      // Indexed after the base was built, with a modifiedTime from before it.
+      chart({chartId: knownMaxChartId + 5, modifiedTime: old}),
+      chart({chartId: knownMaxChartId + 6, modifiedTime: recent}),
+    ];
+    const range = {modifiedAfter: cutoff, knownMaxChartId, lastChartId: 1};
+
+    it('fetches new chart ids whatever their modifiedTime', async () => {
+      serveCatalog(catalog);
+
+      const {charts, metadata} = await fetchNewCharts(range, () => {});
+
+      expect(charts.map(c => c.name).sort()).toEqual(
+        [
+          'song-20',
+          'song-40',
+          `song-${unfilteredFromId + 10}`,
+          `song-${knownMaxChartId}`,
+          `song-${knownMaxChartId + 5}`,
+          `song-${knownMaxChartId + 6}`,
+        ].sort(),
+      );
+      expect(metadata.maxChartId).toBe(knownMaxChartId + 6);
+    });
+
+    it('filters by modifiedAfter only below the new-chart range', async () => {
+      serveCatalog(catalog);
+
+      await fetchNewCharts(range, () => {});
+
+      const calls = mockFetchAdvanced.mock.calls.map(([options]) => options);
+      for (const options of calls) {
+        expect(options.modifiedAfter != null).toBe(
+          options.chartIdAtOrAfter <= unfilteredFromId,
+        );
+      }
+      expect(calls).toContainEqual({chartIdAtOrAfter: unfilteredFromId + 1});
+    });
+
+    it('does not skip unmodified charts when a filtered page reaches into the new-chart range', async () => {
+      // One page holds every modified chart, including some above the start
+      // of the new-chart range. Paging on from that page's last id would skip
+      // the unmodified chart at knownMaxChartId + 5.
+      serveCatalog(catalog, 250);
+
+      const seen: number[] = [];
+      const {charts} = await fetchNewCharts(range, (_json, stats) => {
+        seen.push(stats.lastChartId);
+      });
+
+      expect(seen[0]).toBe(unfilteredFromId);
+      expect(charts.map(c => c.name)).toContain(`song-${knownMaxChartId + 5}`);
+    });
+
+    it('resumes inside the new-chart range without the filter', async () => {
+      serveCatalog(catalog);
+
+      const {charts, metadata} = await fetchNewCharts(
+        {...range, lastChartId: knownMaxChartId},
+        () => {},
+      );
+
+      expect(charts.map(c => c.name).sort()).toEqual(
+        [`song-${knownMaxChartId + 5}`, `song-${knownMaxChartId + 6}`].sort(),
+      );
+      expect(
+        mockFetchAdvanced.mock.calls.every(
+          ([options]) => options.modifiedAfter == null,
+        ),
+      ).toBe(true);
+      expect(metadata.maxChartId).toBe(knownMaxChartId + 6);
+    });
+
+    it('keeps the known max chart id when nothing new was indexed', async () => {
+      serveCatalog(catalog.filter(c => c.chartId <= knownMaxChartId));
+
+      const {metadata} = await fetchNewCharts(range, () => {});
+
+      expect(metadata.maxChartId).toBe(knownMaxChartId);
+    });
+
+    it('fetches every chart on a full crawl, with no modifiedAfter', async () => {
+      serveCatalog(catalog);
+
+      const {charts} = await fetchNewCharts(fullCrawl(1), () => {});
+
+      expect(charts).toHaveLength(catalog.length);
+      expect(
+        mockFetchAdvanced.mock.calls.every(
+          ([options]) => options.modifiedAfter == null,
+        ),
+      ).toBe(true);
+    });
   });
 });

@@ -203,7 +203,13 @@ it('replaces the catalog and seeds the scan cutoff atomically', async () => {
     await db
       .transaction()
       .execute(trx =>
-        replaceChorusCatalog(trx, [replacement], 6, '2026-08-12T01:00:00.000Z'),
+        replaceChorusCatalog(
+          trx,
+          [replacement],
+          6,
+          '2026-08-12T01:00:00.000Z',
+          801234,
+        ),
       );
 
     await expect(
@@ -218,6 +224,7 @@ it('replaces the catalog and seeds the scan cutoff atomically', async () => {
     ).resolves.toEqual([
       {key: 'charts_data_version', value: '6'},
       {key: 'last_successful_scan', value: '2026-08-12T01:00:00.000Z'},
+      {key: 'max_chart_id', value: '801234'},
     ]);
     // The next scan starts from the session's start time, so the dump's
     // session must start at the dump's cutoff, not at install time.

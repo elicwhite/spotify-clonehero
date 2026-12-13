@@ -9,6 +9,8 @@ const mockGetServerChartsDataVersion = jest.fn(async () => 1);
 const mockGetChartsDataVersion = jest.fn(async () => 1);
 const mockFetchNewCharts = jest.fn();
 const mockGetLastScanSession = jest.fn<Promise<unknown>, []>(async () => null);
+const mockGetMaxChartId = jest.fn(async () => 0);
+const mockSetMaxChartId = jest.fn(async (..._args: unknown[]) => {});
 const mockLoadChartDbDump = jest.fn();
 let mockTransactionCommitted = false;
 
@@ -28,6 +30,8 @@ jest.mock('../chartDbAssets', () => ({
 jest.mock('../../local-db/chorus', () => ({
   upsertCharts: jest.fn(async () => {}),
   getChartsDataVersion: () => mockGetChartsDataVersion(),
+  getMaxChartId: () => mockGetMaxChartId(),
+  setMaxChartId: (...args: unknown[]) => mockSetMaxChartId(...args),
   replaceChorusCatalog: jest.fn(async () => {}),
   createScanSession: jest.fn(async () => 7),
   updateScanProgress: jest.fn(async () => {}),
@@ -72,6 +76,7 @@ beforeEach(() => {
   mockGetServerChartsDataVersion.mockResolvedValue(1);
   mockGetChartsDataVersion.mockResolvedValue(1);
   mockGetLastScanSession.mockResolvedValue(null);
+  mockGetMaxChartId.mockResolvedValue(0);
   mockLoadChartDbDump.mockReset();
   mockTransactionCommitted = false;
   jest.spyOn(console, 'log').mockImplementation(() => {});
@@ -111,13 +116,17 @@ describe('useChorusChartDb', () => {
     await waitFor(() => expect(result.current[0].status).toBe('complete'));
   });
 
-  it('scans from where the last completed scan started', async () => {
+  it('scans from where the last completed scan started and stores the new max chart id', async () => {
     mockGetLastScanSession.mockResolvedValue({
       status: 'completed',
       started_at: '2026-12-01T00:00:00.000Z',
       completed_at: '2026-12-01T00:05:00.000Z',
     });
-    mockFetchNewCharts.mockResolvedValue({charts: [], metadata: {}});
+    mockGetMaxChartId.mockResolvedValue(799000);
+    mockFetchNewCharts.mockResolvedValue({
+      charts: [],
+      metadata: {maxChartId: 799193},
+    });
 
     const {result} = renderHook(() => useChorusChartDb());
     await act(async () => {
@@ -125,10 +134,14 @@ describe('useChorusChartDb', () => {
     });
 
     expect(mockFetchNewCharts).toHaveBeenCalledWith(
-      new Date('2026-12-01T00:00:00.000Z'),
-      1,
+      {
+        modifiedAfter: new Date('2026-12-01T00:00:00.000Z'),
+        knownMaxChartId: 799000,
+        lastChartId: 1,
+      },
       expect.any(Function),
     );
+    expect(mockSetMaxChartId).toHaveBeenCalledWith({}, 799193);
   });
 
   it('does not commit a catalog replacement when the dump fetch fails', async () => {

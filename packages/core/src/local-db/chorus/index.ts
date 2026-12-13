@@ -262,11 +262,30 @@ export async function setChartsDataVersion(
   await setMetadata(db, 'charts_data_version', version.toString());
 }
 
+const MAX_CHART_ID_KEY = 'max_chart_id';
+
+/**
+ * The highest Encore chart id the local catalog covers. 0 when it is unknown,
+ * which makes the next scan fetch every chart.
+ */
+export async function getMaxChartId(): Promise<number> {
+  const value = await getMetadata(MAX_CHART_ID_KEY);
+  return value ? parseInt(value, 10) : 0;
+}
+
+export async function setMaxChartId(
+  db: Kysely<DB>,
+  maxChartId: number,
+): Promise<void> {
+  await setMetadata(db, MAX_CHART_ID_KEY, maxChartId.toString());
+}
+
 export async function replaceChorusCatalog(
   db: Transaction<DB>,
   charts: ChorusChartDbRow[],
   dataVersion: number,
   lastRun: string,
+  maxChartId: number,
 ): Promise<void> {
   await db.deleteFrom('chorus_charts').execute();
   await db.deleteFrom('spotify_track_chart_matches').execute();
@@ -280,6 +299,7 @@ export async function replaceChorusCatalog(
   // the next scan picks up.
   const scanId = await createScanSession(db, new Date(lastRun), 1, lastRun);
   await completeScanSession(db, scanId, lastRun);
+  await setMaxChartId(db, maxChartId);
   await setChartsDataVersion(db, dataVersion);
 }
 

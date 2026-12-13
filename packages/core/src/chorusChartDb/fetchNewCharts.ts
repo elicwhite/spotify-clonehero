@@ -15,11 +15,38 @@ async function delay(ms: number) {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
 
+/**
+ * Encore assigns chart ids in the order it indexes charts, but `modifiedAfter`
+ * filters on the chart's own `modifiedTime`. A chart Encore indexes today can
+ * carry a `modifiedTime` from last year, so a scan filtered only by time never
+ * sees it. A scan therefore covers two ranges of the id space:
+ *
+ *   ids up to `knownMaxChartId`   only charts modified after `modifiedAfter`
+ *   ids above `knownMaxChartId`   every chart, whatever its `modifiedTime`
+ *
+ * A full crawl is `knownMaxChartId: 0`.
+ */
+export type ChartScanRange = {
+  modifiedAfter: Date;
+  /** The highest chart id the catalog being updated already holds. */
+  knownMaxChartId: number;
+  /** Resume cursor: every chart id at or below it is already handled. */
+  lastChartId: number;
+};
+
+/**
+ * The unfiltered range starts this many ids below `knownMaxChartId`. Encore
+ * does not promise that a chart becomes searchable in id order, so a chart
+ * given an id just under the highest one a scan saw could appear after that
+ * scan. The overlap costs about two requests.
+ */
+export const NEW_CHART_ID_OVERLAP = 500;
+
 export type FetchNewChartsStats = {
   /**
-   * The highest chart id covered by every response handed to `onEachResponse`
-   * so far. Resuming a scan with this id picks up exactly where the last
-   * handled response left off.
+   * The resume cursor after every response handed to `onEachResponse` so far.
+   * Resuming a scan with this id picks up exactly where the last handled
+   * response left off.
    */
   lastChartId: number;
   newSongsFound: number;
@@ -44,8 +71,7 @@ export type FetchNewChartsOptions = {
 };
 
 export default async function fetchNewCharts(
-  afterTime: Date,
-  scanFromId: number,
+  range: ChartScanRange,
   onEachResponse: (
     json: ChorusChartDbRow[],
     stats: FetchNewChartsStats,
@@ -64,7 +90,14 @@ export default async function fetchNewCharts(
     if (row != null) mergeChart(results, row);
   }
 
-  let lastChartId = scanFromId;
+  const unfilteredFromId = Math.max(
+    0,
+    range.knownMaxChartId - NEW_CHART_ID_OVERLAP,
+  );
+  let lastChartId = range.lastChartId;
+  // Every id at or below the cursor was seen by the part of the run that came
+  // before a resume, so the cursor is a lower bound for the highest id.
+  let maxChartId = Math.max(range.knownMaxChartId, range.lastChartId);
 
   let totalSongs = results.size;
   let totalCharts = 0;
@@ -72,37 +105,54 @@ export default async function fetchNewCharts(
   let iterations = 0;
   let hasMoreCharts = true;
 
-  let totalSongsToFetch = -1;
+  // Each range reports its own total on its first page.
+  let totalSongsToFetch = 0;
+  const rangesCounted = new Set<boolean>();
 
   do {
     newSongs = 0;
-    const json = await fetchSongsAfter(afterTime, lastChartId);
+    const filtered = lastChartId < unfilteredFromId;
+    const json = await fetchChartPage(
+      filtered ? range.modifiedAfter : null,
+      lastChartId,
+    );
 
-    if (totalSongsToFetch === -1) {
-      totalSongsToFetch = json.found;
-      console.log('New songs on chorus:', totalSongsToFetch);
+    if (!rangesCounted.has(filtered)) {
+      rangesCounted.add(filtered);
+      totalSongsToFetch += json.found;
+      console.log('Charts to fetch from chorus:', totalSongsToFetch);
     }
 
-    let thisRunLatestChartId = lastChartId;
+    let pageMaxChartId = lastChartId;
     for (const song of json.data) {
       totalCharts++;
-      if (song.chartId > thisRunLatestChartId) {
-        thisRunLatestChartId = song.chartId;
-      }
+      pageMaxChartId = Math.max(pageMaxChartId, song.chartId);
 
       if (mergeChart(results, song)) {
         newSongs++;
         totalSongs++;
       }
     }
+    maxChartId = Math.max(maxChartId, pageMaxChartId);
 
     // Paging is driven by the chart id cursor, not by how many of the charts
     // were new: a page can be entirely updates to songs we already have and
-    // still be followed by more pages.
-    hasMoreCharts = json.data.length > 0 && thisRunLatestChartId > lastChartId;
+    // still be followed by more pages. When the filtered range runs out, or
+    // a filtered page reaches past it, the cursor stops at the start of the
+    // unfiltered range: the filtered page skipped the unmodified charts above
+    // that point.
+    const advanced = json.data.length > 0 && pageMaxChartId > lastChartId;
+    let nextChartId: number;
+    if (filtered && (!advanced || pageMaxChartId >= unfilteredFromId)) {
+      nextChartId = unfilteredFromId;
+      hasMoreCharts = true;
+    } else {
+      nextChartId = pageMaxChartId;
+      hasMoreCharts = advanced;
+    }
 
     const stats = {
-      lastChartId: thisRunLatestChartId,
+      lastChartId: nextChartId,
       newSongsFound: newSongs,
       totalSongsFound: totalSongs,
       totalChartsFound: totalCharts,
@@ -111,13 +161,13 @@ export default async function fetchNewCharts(
 
     iterations++;
     console.log({
-      fetchAfter: afterTime.toISOString(),
-      lastChartIDFetched: thisRunLatestChartId,
+      fetchAfter: filtered ? range.modifiedAfter.toISOString() : null,
+      lastChartIDFetched: pageMaxChartId,
 
       ...stats,
     });
 
-    lastChartId = thisRunLatestChartId;
+    lastChartId = nextChartId;
     onEachResponse(json.data, stats);
   } while (hasMoreCharts && iterations < MAX_ITERATIONS);
 
@@ -125,6 +175,7 @@ export default async function fetchNewCharts(
     charts: Array.from(results.values()),
     metadata: {
       lastRun: runStartTime.toISOString(),
+      maxChartId,
       totalSongs,
     },
   };
@@ -163,12 +214,13 @@ function mergeChart(
   return false;
 }
 
-async function fetchSongsAfter(
-  date: Date,
+/** `modifiedAfter: null` asks for every chart, whatever its `modifiedTime`. */
+async function fetchChartPage(
+  modifiedAfter: Date | null,
   lastChartId: number,
 ): Promise<{found: number; data: ChorusApiChart[]}> {
   const response = await fetchAdvanced({
-    modifiedAfter: date.toISOString(),
+    ...(modifiedAfter && {modifiedAfter: modifiedAfter.toISOString()}),
     chartIdAtOrAfter: lastChartId + 1,
   });
 
@@ -200,7 +252,7 @@ async function fetchSongsAfter(
       );
       await delay(msTillResult);
     }
-    return await fetchSongsAfter(date, lastChartId);
+    return await fetchChartPage(modifiedAfter, lastChartId);
   } else {
     // Other 5xx responses are already retried and turned into a
     // ChorusUnavailableError inside search-encore, so what is left here is a

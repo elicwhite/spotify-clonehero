@@ -6,6 +6,8 @@ import {loadChartDbDump} from './chartDbAssets';
 import {
   upsertCharts,
   getChartsDataVersion,
+  getMaxChartId,
+  setMaxChartId,
   replaceChorusCatalog,
   createScanSession,
   updateScanProgress,
@@ -76,6 +78,7 @@ export function useChorusChartDb(): [
               dump.charts,
               serverDataVersion,
               dump.lastRun,
+              dump.maxChartId,
             );
           });
         };
@@ -122,7 +125,7 @@ export function useChorusChartDb(): [
  * the last completed one.
  */
 async function getUpdatedCharts(
-  onEachResponse: Parameters<typeof fetchNewCharts>[2],
+  onEachResponse: Parameters<typeof fetchNewCharts>[1],
 ) {
   // A completed scan saw every chart modified before it started. Charts
   // modified while it ran may have landed at ids it had already passed, so the
@@ -132,6 +135,7 @@ async function getUpdatedCharts(
     lastScanSession?.status === 'completed'
       ? new Date(lastScanSession.started_at)
       : new Date(0);
+  const knownMaxChartId = await getMaxChartId();
 
   const db = await getLocalDb();
   await db.transaction().execute(async trx => {
@@ -139,17 +143,21 @@ async function getUpdatedCharts(
 
     let updatePromises = Promise.resolve();
 
-    await fetchNewCharts(modifiedAfter, 1, (json, stats) => {
-      updatePromises = updatePromises.then(async () => {
-        await upsertCharts(trx, json);
-        await updateScanProgress(trx, id, stats.lastChartId);
-      });
+    const {metadata} = await fetchNewCharts(
+      {modifiedAfter, knownMaxChartId, lastChartId: 1},
+      (json, stats) => {
+        updatePromises = updatePromises.then(async () => {
+          await upsertCharts(trx, json);
+          await updateScanProgress(trx, id, stats.lastChartId);
+        });
 
-      onEachResponse(json, stats);
-    });
+        onEachResponse(json, stats);
+      },
+    );
 
     await updatePromises;
 
+    await setMaxChartId(trx, metadata.maxChartId);
     await completeScanSession(trx, id);
   });
 }

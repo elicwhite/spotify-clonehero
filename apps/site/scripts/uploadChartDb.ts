@@ -97,12 +97,17 @@ async function run() {
   const charts = asBytes(fs.readFileSync(CHART_FILE));
   const metadata = JSON.parse(fs.readFileSync(METADATA_FILE, 'utf8')) as {
     lastRun: string;
+    maxChartId: number;
     totalSongs: number;
   };
 
-  if (!metadata.lastRun || typeof metadata.totalSongs !== 'number') {
+  if (
+    !metadata.lastRun ||
+    !Number.isInteger(metadata.maxChartId) ||
+    typeof metadata.totalSongs !== 'number'
+  ) {
     throw new Error(
-      `${METADATA_FILE} is missing lastRun or totalSongs; re-run the download`,
+      `${METADATA_FILE} is missing lastRun, maxChartId or totalSongs; re-run the download`,
     );
   }
 
@@ -132,6 +137,7 @@ async function run() {
     version,
     dataVersion: CHART_DB_DATA_VERSION,
     lastRun: metadata.lastRun,
+    maxChartId: metadata.maxChartId,
     totalSongs: metadata.totalSongs,
     contentSha256,
     compressedBytes: compressed.byteLength,

@@ -16,6 +16,7 @@ const manifest: ChartDbManifest = {
   version: '2026-08-09T17-14-53-098Z',
   dataVersion: 6,
   lastRun: '2026-08-09T17:14:53.098Z',
+  maxChartId: 801234,
   totalSongs: 94609,
   contentSha256: 'content-abc123',
 };
@@ -63,6 +64,7 @@ describe('chart DB asset addressing', () => {
       version: manifest.version,
       dataVersion: manifest.dataVersion,
       lastRun: manifest.lastRun,
+      maxChartId: manifest.maxChartId,
       totalSongs: manifest.totalSongs,
       contentSha256: manifest.contentSha256,
       compressedBytes: 8594962,
@@ -93,6 +95,7 @@ describe('chart DB asset addressing', () => {
     ['not an object', 'null', null],
     ['no data version', 'dataVersion', {...manifest, dataVersion: undefined}],
     ['an unparseable lastRun', 'lastRun', {...manifest, lastRun: 'whenever'}],
+    ['no maxChartId', 'maxChartId', {...manifest, maxChartId: undefined}],
   ])('rejects a manifest with %s', (_label, _field, value) => {
     expect(() => parseChartDbManifest(value)).toThrow();
   });
@@ -146,7 +149,11 @@ describe('loadChartDbDump', () => {
 
     // Returned as published. The checksum proved these are CI's bytes and CI
     // validated them, so the client does no per-row work.
-    expect(dump).toEqual({charts, lastRun: manifest.lastRun});
+    expect(dump).toEqual({
+      charts,
+      lastRun: manifest.lastRun,
+      maxChartId: manifest.maxChartId,
+    });
     expect(fetchImpl.mock.calls[1][0]).toBe(
       chartDbAssetUrl(chartDbDumpKey(manifest.version)),
     );

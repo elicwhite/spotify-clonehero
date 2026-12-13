@@ -26,6 +26,7 @@ function chart(groupId: number): ChorusChartDbRow {
 function makeState(overrides: Partial<RunState> = {}): RunState {
   return {
     afterTime: '2011-01-01T00:00:00.000Z',
+    knownMaxChartId: 0,
     runStartTime: '2026-01-01T00:00:00.000Z',
     base: null,
     lastChartId: 1,
@@ -93,6 +94,20 @@ describe('rawRunFiles', () => {
       version: 'base-1',
       contentSha256: 'sha-1',
     });
+  });
+
+  it('refuses to resume a run that predates knownMaxChartId', () => {
+    const {knownMaxChartId: _, ...legacy} = makeState();
+    makeRun('run-2026-01-03', legacy as RunState);
+
+    expect(() => findResumableRun(rawDir)).toThrow('Delete that directory');
+  });
+
+  it('ignores a finished run that predates knownMaxChartId', () => {
+    const {knownMaxChartId: _, ...legacy} = makeState({complete: true});
+    makeRun('run-2026-01-03', legacy as RunState);
+
+    expect(findResumableRun(rawDir)).toBeNull();
   });
 
   it('ignores directories without a readable state file', () => {
