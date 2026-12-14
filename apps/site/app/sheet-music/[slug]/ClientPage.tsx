@@ -1,52 +1,44 @@
 'use client';
 
-import {useEffect, useState} from 'react';
-import {ChartResponseEncore} from '@musiccharts/core/chartSelection';
+import {useEffect} from 'react';
 import SongView from './SongView';
+import {useEncoreChart} from '@musiccharts/core/components/chart-search/useEncoreChart';
 import {
-  Files,
-  getChartAndAudioFiles,
-  ParsedChart,
-} from '@musiccharts/core/preview/chorus-chart-processing';
-import {searchAdvanced} from '@musiccharts/core/search-encore';
+  ChartLoadFailed,
+  ChartLoadProgress,
+} from '@musiccharts/core/components/chart-search/ChartLoadProgress';
 
-export default function MyComponent({md5}: {md5: string}) {
-  const [rendering, setRendering] = useState<null | {
-    metadata: ChartResponseEncore;
-    chart: ParsedChart;
-    audioFiles: Files;
-  }>(null);
-
-  console.log('---', rendering?.chart);
+export default function ClientPage({md5}: {md5: string}) {
+  const {state, retry} = useEncoreChart(md5);
+  const metadata = state.kind === 'failed' ? undefined : state.metadata;
 
   useEffect(() => {
-    async function run() {
-      const chartResponse = await searchAdvanced({hash: md5});
-      const track = chartResponse.data[0];
-      if (!track) {
-        console.error('No track found for md5', md5);
-        return;
-      }
-      document.title = `${track.name} by ${track.artist} — Drum Sheet Music · Music Charts Tools`;
-      const {chart, audioFiles} = await getChartAndAudioFiles(track);
-      setRendering({
-        metadata: track,
-        chart,
-        audioFiles,
-      });
+    if (metadata) {
+      document.title = `${metadata.name} by ${metadata.artist} — Drum Sheet Music · Music Charts Tools`;
     }
+  }, [metadata]);
 
-    run();
-  }, [md5]);
-
-  return (
-    <>
-      {rendering != null && (
+  switch (state.kind) {
+    case 'loading':
+      return (
+        <ChartLoadProgress
+          stage={state.stage}
+          title={
+            state.metadata
+              ? `${state.metadata.name} by ${state.metadata.artist}`
+              : undefined
+          }
+        />
+      );
+    case 'failed':
+      return <ChartLoadFailed message={state.message} onRetry={retry} />;
+    case 'ready':
+      return (
         <SongView
-          metadata={rendering.metadata}
-          chart={rendering.chart}
-          audioFiles={rendering.audioFiles}></SongView>
-      )}
-    </>
-  );
+          metadata={state.metadata}
+          chart={state.chart}
+          audioFiles={state.audioFiles}
+        />
+      );
+  }
 }

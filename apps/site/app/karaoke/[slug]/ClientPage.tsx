@@ -1,14 +1,17 @@
 'use client';
 
-import {useEffect, useState} from 'react';
+import {useEffect, useMemo, useState} from 'react';
 import {Player} from '@remotion/player';
 import {ChartResponseEncore} from '@musiccharts/core/chartSelection';
+import type {Files} from '@musiccharts/core/preview/chorus-chart-processing';
 import {
-  getChartAndAudioFiles,
-  Files,
-} from '@musiccharts/core/preview/chorus-chart-processing';
-import {searchAdvanced} from '@musiccharts/core/search-encore';
-import {reportChorusError} from '@musiccharts/core/sentry/report-chorus-error';
+  useEncoreChart,
+  type EncoreChart,
+} from '@musiccharts/core/components/chart-search/useEncoreChart';
+import {
+  ChartLoadFailed,
+  ChartLoadProgress,
+} from '@musiccharts/core/components/chart-search/ChartLoadProgress';
 import {
   parseLyrics,
   type LyricLine,
@@ -40,97 +43,83 @@ function audioFilesToBlobUrls(audioFiles: Files): string[] {
   });
 }
 
+type KaraokeState =
+  | {kind: 'pending'}
+  | {kind: 'failed'; message: string}
+  | {kind: 'ready'; data: KaraokeData};
+
+function toKaraokeData(loaded: EncoreChart): KaraokeState {
+  const {chart, audioFiles, metadata} = loaded;
+  const vocals = chart.vocalTracks.parts['vocals'];
+  const rawLyrics = vocals?.notePhrases.flatMap(p => p.lyrics) ?? [];
+  const vocalPhrases = vocals?.notePhrases ?? [];
+  const lines = parseLyrics(rawLyrics, vocalPhrases);
+
+  if (lines.length === 0) {
+    return {kind: 'failed', message: 'Could not parse lyrics from this chart'};
+  }
+
+  // Song length from metadata or estimate from last lyric line
+  const songLength =
+    (metadata.song_length ?? 0) > 0
+      ? metadata.song_length!
+      : lines[lines.length - 1].phraseEndMs + 5000;
+
+  return {
+    kind: 'ready',
+    data: {
+      metadata,
+      lines,
+      audioUrls: audioFilesToBlobUrls(audioFiles),
+      albumArtUrl: `https://files.enchor.us/${metadata.albumArtMd5}.jpg`,
+      songLength,
+    },
+  };
+}
+
 export default function ClientPage({md5}: {md5: string}) {
-  const [karaokeData, setKaraokeData] = useState<KaraokeData | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const {state, retry} = useEncoreChart(md5);
   const [treatment, setTreatment] = useState<TreatmentId>('highlight');
 
+  const karaoke = useMemo<KaraokeState>(
+    () => (state.kind === 'ready' ? toKaraokeData(state) : {kind: 'pending'}),
+    [state],
+  );
+
+  // Clean up blob URLs when the chart changes or the page closes
   useEffect(() => {
-    let cancelled = false;
+    if (karaoke.kind !== 'ready') return;
+    const {audioUrls} = karaoke.data;
+    return () => audioUrls.forEach(url => URL.revokeObjectURL(url));
+  }, [karaoke]);
 
-    async function load() {
-      try {
-        const chartResponse = await searchAdvanced({hash: md5});
-        const track = chartResponse.data[0];
-        if (!track) {
-          setError('Chart not found');
-          return;
+  if (state.kind === 'loading') {
+    return (
+      <ChartLoadProgress
+        stage={state.stage}
+        title={
+          state.metadata
+            ? `${state.metadata.name} by ${state.metadata.artist}`
+            : undefined
         }
+      />
+    );
+  }
 
-        const {chart, audioFiles, metadata} =
-          await getChartAndAudioFiles(track);
+  if (state.kind === 'failed') {
+    return <ChartLoadFailed message={state.message} onRetry={retry} />;
+  }
 
-        if (cancelled) return;
-
-        const vocals = chart.vocalTracks.parts['vocals'];
-        const rawLyrics = vocals?.notePhrases.flatMap(p => p.lyrics) ?? [];
-        const vocalPhrases = vocals?.notePhrases ?? [];
-        const lines = parseLyrics(rawLyrics, vocalPhrases);
-
-        if (lines.length === 0) {
-          setError('Could not parse lyrics from this chart');
-          return;
-        }
-
-        const audioUrls = audioFilesToBlobUrls(audioFiles);
-        const albumArtUrl = `https://files.enchor.us/${metadata.albumArtMd5}.jpg`;
-
-        // Song length from metadata or estimate from last lyric line
-        const songLength =
-          (metadata.song_length ?? 0) > 0
-            ? metadata.song_length!
-            : lines[lines.length - 1].phraseEndMs + 5000;
-
-        setKaraokeData({
-          metadata,
-          lines,
-          audioUrls,
-          albumArtUrl,
-          songLength,
-        });
-      } catch (err) {
-        reportChorusError(err);
-        if (!cancelled) {
-          setError(err instanceof Error ? err.message : 'Failed to load chart');
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    }
-
-    load();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [md5]);
-
-  // Clean up blob URLs on unmount
-  useEffect(() => {
-    return () => {
-      karaokeData?.audioUrls.forEach(url => URL.revokeObjectURL(url));
-    };
-  }, [karaokeData]);
-
-  if (loading) {
+  if (karaoke.kind === 'failed') {
     return (
       <div className="flex flex-col items-center justify-center gap-4 py-20">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-foreground" />
-        <p className="text-muted-foreground">Loading chart and audio...</p>
+        <p className="text-destructive">{karaoke.message}</p>
       </div>
     );
   }
 
-  if (error) {
-    return (
-      <div className="flex flex-col items-center justify-center gap-4 py-20">
-        <p className="text-destructive">{error}</p>
-      </div>
-    );
-  }
-
-  if (!karaokeData) return null;
+  if (karaoke.kind !== 'ready') return null;
+  const karaokeData = karaoke.data;
 
   const durationInFrames = Math.ceil((karaokeData.songLength / 1000) * FPS);
 

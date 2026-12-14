@@ -1,12 +1,13 @@
 'use client';
 
-import {useMemo, useEffect, useRef, useState} from 'react';
 import {parseAsString, useQueryState} from 'nuqs';
-import {Search as SearchIcon} from 'lucide-react';
-import {Input} from '@musiccharts/core/components/ui/input';
 import Link from 'next/link';
 import Image from 'next/image';
-import debounce from 'debounce';
+import {useChartSearch} from '@musiccharts/core/components/chart-search/useChartSearch';
+import {
+  ChartSearchInput,
+  ChartSearchResults,
+} from '@musiccharts/core/components/chart-search/ChartSearchStatus';
 import {
   ChartInstruments,
   preFilterInstruments,
@@ -20,47 +21,19 @@ export default function Search({
   initialQuery,
 }: {
   defaultResults: EncoreResponse;
-  initialQuery?: string;
+  initialQuery: string;
 }) {
   const [searchQuery, setSearchQuery] = useQueryState(
     'q',
     parseAsString.withDefault(''),
   );
-  const [filteredSongs, setFilteredSongs] =
-    useState<EncoreResponse>(defaultResults);
-  const [, setIsLoading] = useState(false);
-
-  const debouncedSearch = useMemo(
-    () =>
-      debounce(async (query: string) => {
-        setIsLoading(true);
-        try {
-          const results = await searchKaraoke(query);
-          setFilteredSongs(results);
-        } finally {
-          setIsLoading(false);
-        }
-      }, 500),
-    [],
-  );
-
-  const handleSearch = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const query = e.target.value;
-    setSearchQuery(query);
-    debouncedSearch(query);
-  };
-
-  const latestSearchQuery = useRef(searchQuery);
-  useEffect(() => {
-    latestSearchQuery.current = searchQuery;
-  }, [searchQuery]);
-
-  useEffect(() => {
-    if (initialQuery && initialQuery !== latestSearchQuery.current) {
-      setSearchQuery(initialQuery);
-      debouncedSearch(initialQuery);
-    }
-  }, [initialQuery, debouncedSearch, setSearchQuery]);
+  const search = useChartSearch({
+    query: searchQuery,
+    initialQuery,
+    initialResults: defaultResults,
+    search: searchKaraoke,
+    paginate: false,
+  });
 
   return (
     <main className="min-h-screen bg-background w-full">
@@ -73,74 +46,66 @@ export default function Search({
             Search for a song with lyrics to generate a karaoke video
           </p>
 
-          <div className="relative">
-            <div className="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none">
-              <SearchIcon className="h-4 w-4 sm:h-5 sm:w-5 text-muted-foreground" />
-            </div>
-            <Input
-              type="search"
-              placeholder="Search for songs with lyrics..."
-              className="pl-9 sm:pl-10 w-full"
-              value={searchQuery}
-              onChange={handleSearch}
-            />
-          </div>
+          <ChartSearchInput
+            value={searchQuery}
+            onChange={setSearchQuery}
+            status={search.status}
+            placeholder="Search for songs with lyrics..."
+          />
         </header>
 
-        <section>
-          <h2 className="text-2xl font-semibold mb-4">
-            {searchQuery ? 'Search Results' : 'Charts with Lyrics'}{' '}
-            {filteredSongs != null ? `(${filteredSongs.found} charts)` : ''}
-          </h2>
+        <ChartSearchResults
+          title={search.resultsQuery ? 'Search Results' : 'Charts with Lyrics'}
+          found={search.results.found}
+          status={search.status}
+          query={searchQuery}
+          onRetry={search.retry}
+          isEmpty={search.results.data.length === 0}
+          sentinelRef={search.sentinelRef}
+          hasMore={search.hasMore}
+          loadingMore={search.loadingMore}
+          loadMoreFailed={search.loadMoreFailed}
+          onRetryLoadMore={search.retryLoadMore}>
+          <div className="space-y-2">
+            {search.results.data.map(song => (
+              <Link
+                href="/karaoke/[slug]"
+                as={getKaraokeUrl(song.artist, song.name, song.md5)}
+                key={song.md5}
+                className="flex items-stretch bg-card rounded-lg border border-border hover:bg-accent transition-colors cursor-pointer overflow-hidden">
+                <div className="flex-shrink-0">
+                  <Image
+                    src={`https://files.enchor.us/${song.albumArtMd5}.jpg`}
+                    alt={`${song.name} album art`}
+                    width={160}
+                    height={160}
+                    className="h-full w-[96px] sm:w-[120px] lg:w-[160px] object-cover"
+                  />
+                </div>
 
-          {filteredSongs?.data.length === 0 ? (
-            <div className="text-center py-12">
-              <p className="text-muted-foreground">
-                No songs found matching your search.
-              </p>
-            </div>
-          ) : (
-            <div className="space-y-2">
-              {filteredSongs?.data.map(song => (
-                <Link
-                  href="/karaoke/[slug]"
-                  as={getKaraokeUrl(song.artist, song.name, song.md5)}
-                  key={song.md5}
-                  className="flex items-stretch bg-card rounded-lg border border-border hover:bg-accent transition-colors cursor-pointer overflow-hidden">
-                  <div className="flex-shrink-0">
-                    <Image
-                      src={`https://files.enchor.us/${song.albumArtMd5}.jpg`}
-                      alt={`${song.name} album art`}
-                      width={160}
-                      height={160}
-                      className="h-full w-[96px] sm:w-[120px] lg:w-[160px] object-cover"
+                <div className="flex flex-col flex-grow p-3">
+                  <div className="flex-grow">
+                    <h3 className="text-sm sm:text-base lg:text-lg font-bold">
+                      {song.name}{' '}
+                      <span className="text-muted-foreground">by</span>{' '}
+                      {song.artist}
+                    </h3>
+                    <p className="text-sm text-muted-foreground">
+                      charted by {song.charter}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-1 sm:gap-2 mt-1 sm:mt-2">
+                    <ChartInstruments
+                      size="md"
+                      classNames="h-5 w-5 sm:h-6 sm:w-6 lg:h-7 lg:w-7"
+                      instruments={preFilterInstruments(song)}
                     />
                   </div>
-
-                  <div className="flex flex-col flex-grow p-3">
-                    <div className="flex-grow">
-                      <h3 className="text-sm sm:text-base lg:text-lg font-bold">
-                        {song.name}{' '}
-                        <span className="text-muted-foreground">by</span>{' '}
-                        {song.artist}
-                      </h3>
-                      <p className="text-sm text-muted-foreground">
-                        charted by {song.charter}
-                      </p>
-                    </div>
-                    <div className="flex flex-wrap gap-1 sm:gap-2 mt-1 sm:mt-2">
-                      <ChartInstruments
-                        size="md"
-                        classNames="h-5 w-5 sm:h-6 sm:w-6 lg:h-7 lg:w-7"
-                        instruments={preFilterInstruments(song)}
-                      />
-                    </div>
-                  </div>
-                </Link>
-              ))}
-            </div>
-          )}
-        </section>
+                </div>
+              </Link>
+            ))}
+          </div>
+        </ChartSearchResults>
       </div>
     </main>
   );

@@ -1,14 +1,20 @@
 'use client';
 
-import {useMemo, useEffect, useRef, useState, useCallback} from 'react';
-import {useInView} from 'react-intersection-observer';
+import {useEffect, useRef, useState, useCallback} from 'react';
 import {parseAsString, useQueryState} from 'nuqs';
-import {ArrowLeft, Loader2, Search as SearchIcon} from 'lucide-react';
+import {ArrowLeft} from 'lucide-react';
 import {toast} from 'sonner';
-import {Input} from '@musiccharts/core/components/ui/input';
 import {Button} from '@musiccharts/core/components/ui/button';
 import Image from 'next/image';
-import debounce from 'debounce';
+import {useChartSearch} from '@musiccharts/core/components/chart-search/useChartSearch';
+import {
+  ChartSearchInput,
+  ChartSearchResults,
+} from '@musiccharts/core/components/chart-search/ChartSearchStatus';
+import {
+  ChartLoadProgress,
+  type ChartLoadStage,
+} from '@musiccharts/core/components/chart-search/ChartLoadProgress';
 
 import LocalChartLoader, {
   type LocalChart,
@@ -33,12 +39,16 @@ import {readChart} from '@musiccharts/core/chart-edit';
 
 const instrumentFilter = 'drums';
 
+function searchDrumCharts(query: string, page: number) {
+  return searchEncore(query, instrumentFilter, page);
+}
+
 export default function Search({
   defaultResults,
   initialQuery,
 }: {
   defaultResults: EncoreResponse;
-  initialQuery?: string;
+  initialQuery: string;
 }) {
   const [searchQuery, setSearchQuery] = useQueryState(
     'q',
@@ -48,61 +58,27 @@ export default function Search({
   const [md5Param, setMd5Param] = useQueryState('md5', parseAsString);
 
   const [preview, setPreview] = useState<PreviewChart | null>(null);
-  const [loadingChart, setLoadingChart] = useState(false);
+  const [loadStage, setLoadStage] = useState<ChartLoadStage | null>(null);
+  const loadingChart = loadStage != null;
 
-  const [filteredSongs, setFilteredSongs] =
-    useState<EncoreResponse>(defaultResults);
-  const [page, setPage] = useState<number>(1);
-  const [, setIsLoadingMore] = useState<boolean>(false);
-  // In-flight gate for the infinite-scroll fetch — a ref, not state, so
-  // flipping the loading flag doesn't loop the effect through its own
-  // cleanup (see app/sheet-music/Search.tsx for the full story).
-  const fetchInFlightRef = useRef(false);
-  const {ref: sentinelRef, inView} = useInView({
-    root: null,
-    rootMargin: '200px',
-    threshold: 0,
+  const search = useChartSearch({
+    query: searchQuery,
+    initialQuery,
+    initialResults: defaultResults,
+    search: searchDrumCharts,
+    paginate: true,
   });
-
-  const debouncedFilterSongs = useMemo(
-    () =>
-      debounce(async (query: string, instrument: undefined | null | string) => {
-        const results = await searchEncore(query, instrument, 1);
-        setFilteredSongs(results);
-        setPage(1);
-      }, 500),
-    [],
-  );
-  const searchSongs = useCallback(
-    (query: string) => {
-      debouncedFilterSongs(query, instrumentFilter);
-    },
-    [debouncedFilterSongs],
-  );
-
-  const handleSearch = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const query = e.target.value;
-    setSearchQuery(query);
-    searchSongs(query);
-  };
-
-  useEffect(() => {
-    // initialize query from server if provided
-    if (initialQuery && initialQuery !== searchQuery) {
-      setSearchQuery(initialQuery);
-      searchSongs(initialQuery);
-    } else {
-      searchSongs(searchQuery);
-    }
-  }, [searchQuery, searchSongs, initialQuery, setSearchQuery]);
 
   // Load an Encore chart: download the .sng, parse to a ChartDocument
   // (readChart applies the song.ini overlay incl. delay), pick out audio.
   const loadEncoreChart = useCallback(
     async (track: ChartResponseEncore) => {
-      setLoadingChart(true);
+      setLoadStage({kind: 'downloading', loaded: 0, total: null});
       try {
-        const files = await getChartFiles(track);
+        const files = await getChartFiles(track, progress =>
+          setLoadStage({kind: 'downloading', ...progress}),
+        );
+        setLoadStage({kind: 'reading'});
         const chartDoc = readChart(files);
         const audioFiles = findAudioFiles(files);
         if (audioFiles.length === 0) {
@@ -113,7 +89,7 @@ export default function Search({
       } catch (e) {
         toast.error(e instanceof Error ? e.message : 'Failed to load chart');
       } finally {
-        setLoadingChart(false);
+        setLoadStage(null);
       }
     },
     [setMd5Param],
@@ -145,63 +121,22 @@ export default function Search({
     if (md5LoadRequestedRef.current === md5Param) return;
     md5LoadRequestedRef.current = md5Param;
     (async () => {
+      setLoadStage({kind: 'finding'});
       const response = await searchAdvanced({hash: md5Param});
       const track = response.data[0];
       if (track) {
         await loadEncoreChart(track);
       } else {
         toast.error('Chart not found');
+        setLoadStage(null);
         setMd5Param(null);
       }
     })().catch(error => {
       reportChorusError(error);
       toast.error('Failed to load chart');
+      setLoadStage(null);
     });
   }, [md5Param, preview, loadingChart, loadEncoreChart, setMd5Param]);
-
-  // Infinite scroll — same shape as app/sheet-music/Search.tsx.
-  useEffect(() => {
-    if (!filteredSongs) return;
-    const hasMore = filteredSongs.data.length < filteredSongs.found;
-    if (!hasMore || !inView || fetchInFlightRef.current) return;
-
-    fetchInFlightRef.current = true;
-    let cancelled = false;
-    (async () => {
-      setIsLoadingMore(true);
-      try {
-        const nextPage = page + 1;
-        const results = await searchEncore(
-          searchQuery,
-          instrumentFilter,
-          nextPage,
-        );
-        if (cancelled) return;
-        setFilteredSongs(prev => {
-          const prevData = prev?.data ?? [];
-          const combined = [...prevData, ...results.data];
-          const deduped = Array.from(
-            new Map(combined.map(chart => [chart.md5, chart])).values(),
-          );
-          return {
-            ...results,
-            data: deduped,
-            found: results.found,
-            out_of: results.out_of,
-          };
-        });
-        setPage(nextPage);
-      } finally {
-        fetchInFlightRef.current = false;
-        if (!cancelled) setIsLoadingMore(false);
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-      fetchInFlightRef.current = false;
-    };
-  }, [filteredSongs, inView, page, searchQuery]);
 
   if (preview) {
     // Preserve the body's flex column height chain so ChartEditor can
@@ -224,6 +159,10 @@ export default function Search({
     );
   }
 
+  if (loadStage) {
+    return <ChartLoadProgress stage={loadStage} />;
+  }
+
   return (
     <main className="min-h-screen bg-background w-full">
       <div className="container mx-auto px-4 py-8">
@@ -234,18 +173,12 @@ export default function Search({
           </p>
 
           <div className="flex flex-col gap-4">
-            <div className="relative">
-              <div className="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none">
-                <SearchIcon className="h-4 w-4 sm:h-5 sm:w-5 text-muted-foreground" />
-              </div>
-              <Input
-                type="search"
-                placeholder="Search for songs, artists, charters and more..."
-                className="pl-9 sm:pl-10 w-full"
-                value={searchQuery}
-                onChange={handleSearch}
-              />
-            </div>
+            <ChartSearchInput
+              value={searchQuery}
+              onChange={setSearchQuery}
+              status={search.status}
+              placeholder="Search for songs, artists, charters and more..."
+            />
 
             <details className="group">
               <summary className="cursor-pointer text-sm text-muted-foreground hover:text-foreground transition-colors list-none [&::-webkit-details-marker]:hidden">
@@ -267,72 +200,61 @@ export default function Search({
           </div>
         </header>
 
-        {loadingChart && (
-          <div className="flex items-center justify-center gap-3 py-8">
-            <Loader2 className="h-6 w-6 animate-spin" />
-            <span className="text-muted-foreground">Loading chart...</span>
+        <ChartSearchResults
+          title={
+            search.resultsQuery ? 'Search Results' : 'Recently Added Charts'
+          }
+          found={search.results.found}
+          status={search.status}
+          query={searchQuery}
+          onRetry={search.retry}
+          isEmpty={search.results.data.length === 0}
+          sentinelRef={search.sentinelRef}
+          hasMore={search.hasMore}
+          loadingMore={search.loadingMore}
+          loadMoreFailed={search.loadMoreFailed}
+          onRetryLoadMore={search.retryLoadMore}>
+          <div className="space-y-2">
+            {search.results.data.map(song => (
+              <button
+                type="button"
+                onClick={() => loadEncoreChart(song)}
+                disabled={loadingChart}
+                key={song.md5}
+                className="flex items-stretch w-full text-left bg-card rounded-lg border border-border hover:bg-accent transition-colors cursor-pointer overflow-hidden disabled:opacity-60 disabled:cursor-wait">
+                <div className="flex-shrink-0">
+                  <Image
+                    src={`https://files.enchor.us/${song.albumArtMd5}.jpg`}
+                    alt={`${song.name} album art`}
+                    width={160}
+                    height={160}
+                    className="h-full w-[96px] sm:w-[120px] lg:w-[160px] object-cover"
+                  />
+                </div>
+
+                <div className="flex flex-col flex-grow p-3">
+                  <div className="flex-grow">
+                    <h3 className="text-sm sm:text-base lg:text-lg font-bold">
+                      {song.name}{' '}
+                      <span className="text-muted-foreground">by</span>{' '}
+                      {song.artist}
+                    </h3>
+                    <p className="text-sm text-muted-foreground">
+                      charted by {song.charter}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-1 sm:gap-2 mt-1 sm:mt-2">
+                    <ChartInstruments
+                      size="md"
+                      classNames="h-5 w-5 sm:h-6 sm:w-6 lg:h-7 lg:w-7"
+                      instruments={preFilterInstruments(song)}
+                    />
+                  </div>
+                </div>
+              </button>
+            ))}
           </div>
-        )}
-
-        <section>
-          <h2 className="text-2xl font-semibold mb-4">
-            {searchQuery ? 'Search Results' : 'Recently Added Charts'}{' '}
-            {filteredSongs != null ? `(${filteredSongs?.found} charts)` : ''}
-          </h2>
-
-          {filteredSongs?.data.length === 0 ? (
-            <div className="text-center py-12">
-              <p className="text-muted-foreground">
-                No songs found matching your search.
-              </p>
-            </div>
-          ) : (
-            <>
-              <div className="space-y-2">
-                {filteredSongs &&
-                  filteredSongs.data.map(song => (
-                    <button
-                      type="button"
-                      onClick={() => loadEncoreChart(song)}
-                      disabled={loadingChart}
-                      key={song.md5}
-                      className="flex items-stretch w-full text-left bg-card rounded-lg border border-border hover:bg-accent transition-colors cursor-pointer overflow-hidden disabled:opacity-60 disabled:cursor-wait">
-                      <div className="flex-shrink-0">
-                        <Image
-                          src={`https://files.enchor.us/${song.albumArtMd5}.jpg`}
-                          alt={`${song.name} album art`}
-                          width={160}
-                          height={160}
-                          className="h-full w-[96px] sm:w-[120px] lg:w-[160px] object-cover"
-                        />
-                      </div>
-
-                      <div className="flex flex-col flex-grow p-3">
-                        <div className="flex-grow">
-                          <h3 className="text-sm sm:text-base lg:text-lg font-bold">
-                            {song.name}{' '}
-                            <span className="text-muted-foreground">by</span>{' '}
-                            {song.artist}
-                          </h3>
-                          <p className="text-sm text-muted-foreground">
-                            charted by {song.charter}
-                          </p>
-                        </div>
-                        <div className="flex flex-wrap gap-1 sm:gap-2 mt-1 sm:mt-2">
-                          <ChartInstruments
-                            size="md"
-                            classNames="h-5 w-5 sm:h-6 sm:w-6 lg:h-7 lg:w-7"
-                            instruments={preFilterInstruments(song)}
-                          />
-                        </div>
-                      </div>
-                    </button>
-                  ))}
-              </div>
-              <div ref={sentinelRef} className="h-8" />
-            </>
-          )}
-        </section>
+        </ChartSearchResults>
       </div>
     </main>
   );

@@ -17,8 +17,15 @@ import {applyIniDelay} from '../chart-utils/chartDelay';
 export type ParsedChart = ReturnType<typeof parseChartFile>;
 export type Files = {fileName: string; data: Uint8Array}[];
 
-export async function getChartAndAudioFiles(chart: ChartResponseEncore) {
-  const files = await getChartFiles(chart);
+/** Bytes of the .sng received so far. `total` is null when the size is unknown. */
+export type DownloadProgress = {loaded: number; total: number | null};
+export type OnDownloadProgress = (progress: DownloadProgress) => void;
+
+export async function getChartAndAudioFiles(
+  chart: ChartResponseEncore,
+  onProgress?: OnDownloadProgress,
+) {
+  const files = await getChartFiles(chart, onProgress);
 
   const [parsedChart, audioFiles] = await Promise.all([
     (async () => {
@@ -47,8 +54,10 @@ export async function getChartAndAudioFiles(chart: ChartResponseEncore) {
   return {metadata: chart, chart: parsedChart, audioFiles};
 }
 
-export async function getChartFiles(chartData: ChartResponseEncore) {
-  console.log('chart', chartData);
+export async function getChartFiles(
+  chartData: ChartResponseEncore,
+  onProgress?: OnDownloadProgress,
+) {
   const chartUrl = `https://files.enchor.us/${
     chartData.md5 + (chartData.hasVideoBackground ? '_novideo' : '')
   }.sng`;
@@ -69,7 +78,10 @@ export async function getChartFiles(chartData: ChartResponseEncore) {
     throw new Error('Failed to fetch the .sng file');
   }
 
-  const sngStream = new SngStream(sngResponse.body!, {generateSongIni: true});
+  const body = onProgress
+    ? countBytes(sngResponse.body!, contentLength(sngResponse), onProgress)
+    : sngResponse.body!;
+  const sngStream = new SngStream(body, {generateSongIni: true});
 
   let header: SngHeader;
   sngStream.on('header', h => (header = h));
@@ -153,6 +165,29 @@ export async function getChartFiles(chartData: ChartResponseEncore) {
       sngStream.on('error', err => reject(err));
       sngStream.start();
     },
+  );
+}
+
+function contentLength(response: Response): number | null {
+  const length = Number(response.headers.get('content-length'));
+  return Number.isFinite(length) && length > 0 ? length : null;
+}
+
+function countBytes(
+  body: ReadableStream<Uint8Array>,
+  total: number | null,
+  onProgress: OnDownloadProgress,
+): ReadableStream<Uint8Array> {
+  let loaded = 0;
+  onProgress({loaded, total});
+  return body.pipeThrough(
+    new TransformStream<Uint8Array, Uint8Array>({
+      transform(chunk, controller) {
+        loaded += chunk.byteLength;
+        onProgress({loaded, total});
+        controller.enqueue(chunk);
+      },
+    }),
   );
 }
 
