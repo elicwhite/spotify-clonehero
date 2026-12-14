@@ -159,6 +159,12 @@ jobs:
       github.repository == 'elicwhite/music-charts-private' &&
       github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    # The catalog wait reads Actions runs. It treats a run list that it cannot
+    # read as a rebuild in flight, so a missing read permission would hold the
+    # deploy until the timeout.
+    permissions:
+      contents: read
+      actions: read
     # Long enough to outlast a full crawl it may be waiting on. The wait ends
     # early on its own if no rebuild is in flight, so this ceiling is only
     # reached when one genuinely runs that long.
@@ -190,6 +196,12 @@ jobs:
       # is actually in flight: if none is running or queued, nothing is going
       # to fix the mismatch and waiting would just burn the job's timeout.
       #
+      # The rebuild runs in the public repo, and its push trigger fires only
+      # after this repo's Mirror job pushes the commit there. Until then no
+      # rebuild exists, so an unfinished Mirror run counts as a rebuild in
+      # flight. GitHub can take a moment to queue the public run after the
+      # push, so the step fails only after two idle checks in a row.
+      #
       # The constant is read with grep rather than tsx so this job does not
       # have to install the workspace to check one integer. An unreadable value
       # fails the step, so a refactor that breaks the pattern blocks the deploy
@@ -212,24 +224,38 @@ jobs:
               | jq -r '.dataVersion // empty' || true
           }
 
-          rebuilds_in_flight() {
-            gh run list --repo elicwhite/spotify-clonehero \
-              --workflow 'Update chart DB' --branch main \
-              --status in_progress --status queued --json databaseId \
-              --jq 'length' 2>/dev/null || echo 0
+          # gh takes one --status value, so unfinished runs are counted in jq.
+          # A failed query prints nothing, and the caller treats that as busy.
+          unfinished_runs() {
+            gh run list --repo "$1" --workflow "$2" --branch main \
+              --limit 20 --json status \
+              --jq '[.[] | select(.status != "completed")] | length' \
+              2>/dev/null || true
           }
 
+          rebuild_coming() {
+            mirrors="$(unfinished_runs "$GITHUB_REPOSITORY" Mirror)"
+            rebuilds="$(unfinished_runs elicwhite/spotify-clonehero 'Update chart DB')"
+            [ "${mirrors:-1}" != "0" ] || [ "${rebuilds:-1}" != "0" ]
+          }
+
+          idle_checks=0
           for _ in $(seq 1 300); do
             current="$(published)"
             if [ "$current" = "$expected" ]; then
               echo "Published catalog is generation $current, matching this build."
               exit 0
             fi
-            if [ "$(rebuilds_in_flight)" = "0" ]; then
-              echo "::error::Published catalog is generation ${current:-none}; this build serves $expected, and no Update chart DB run is in flight to close the gap. Start one, or revert the generation bump."
-              exit 1
+            if rebuild_coming; then
+              idle_checks=0
+            else
+              idle_checks=$((idle_checks + 1))
+              if [ "$idle_checks" -ge 2 ]; then
+                echo "::error::Published catalog is generation ${current:-none}; this build serves $expected, and no Mirror or Update chart DB run is in flight to close the gap. Start one, or revert the generation bump."
+                exit 1
+              fi
             fi
-            echo "Catalog is generation ${current:-none}, waiting for $expected (rebuild in flight)..."
+            echo "Catalog is generation ${current:-none}, waiting for $expected..."
             sleep 60
           done
 
