@@ -41,6 +41,9 @@ describe('pure naming/decision logic', () => {
     }
     expect(isAudioFileName('album.png')).toBe(false);
     expect(isAudioFileName('video.mp4')).toBe(false);
+    expect(isAudioFileName('video.webm')).toBe(false);
+    expect(isAudioFileName('VIDEO.WEBM')).toBe(false);
+    expect(isAudioFileName('crowd.webm')).toBe(true);
     expect(isAudioFileName('notes.chart')).toBe(false);
   });
 
@@ -91,6 +94,21 @@ describe('transcodeAudioFilesToOpus', () => {
     expect(out).toHaveLength(1);
     expect(out[0].fileName).toBe('song.opus');
     expect(Array.from(out[0].data)).toEqual([0x4f, 0x67, 0x67, 0x53]);
+  });
+
+  test('passes a chart video through untouched, even as .webm', async () => {
+    const io = mockIO();
+    const webm = new Uint8Array([0x1a, 0x45, 0xdf, 0xa3]);
+    const {files: out, durationMs} = await transcodeAudioFilesToOpus(
+      [{fileName: 'video.webm', data: webm}],
+      io,
+    );
+
+    expect(io.decode).not.toHaveBeenCalled();
+    expect(io.encode).not.toHaveBeenCalled();
+    expect(out[0].fileName).toBe('video.webm');
+    expect(Array.from(out[0].data)).toEqual([0x1a, 0x45, 0xdf, 0xa3]);
+    expect(durationMs).toBeNull();
   });
 
   test('passes already-opus audio through untouched (decodes for duration only, no encode)', async () => {

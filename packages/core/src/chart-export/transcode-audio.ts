@@ -24,8 +24,11 @@ import {
   interleaveAudioBuffer,
 } from '../drum-transcription/audio/decoder';
 import {TARGET_CHANNELS} from '../drum-transcription/audio/types';
+import {hasVideoName} from '../src-shared/utils';
 
-/** File extensions treated as audio for transcode purposes. */
+/** File extensions treated as audio for transcode purposes. `webm` is here
+ * because `.webm` can hold only audio; a chart's `video.webm` is excluded by
+ * {@link isAudioFileName}. */
 const AUDIO_EXTENSIONS = new Set([
   'wav',
   'mp3',
@@ -44,9 +47,14 @@ export function fileExtension(fileName: string): string {
   return dot >= 0 ? fileName.slice(dot + 1).toLowerCase() : '';
 }
 
-/** True if the file name looks like an audio file we know how to decode. */
+/** True if the file name looks like an audio file we know how to decode. A
+ * chart video (`video.webm` and the other names Clone Hero loads as video) is
+ * not audio, even when its extension is in {@link AUDIO_EXTENSIONS}. */
 export function isAudioFileName(fileName: string): boolean {
-  return AUDIO_EXTENSIONS.has(fileExtension(fileName));
+  return (
+    !hasVideoName(fileName.toLowerCase()) &&
+    AUDIO_EXTENSIONS.has(fileExtension(fileName))
+  );
 }
 
 /** True if the file is already Opus (by extension). `.ogg` is NOT assumed to
