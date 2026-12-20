@@ -25,6 +25,7 @@ import {
 } from './stem-cache';
 import {encodeStemCacheBytesInWorker} from './pcm-client';
 import {makeAbortError, runAbortableWorker} from '../workers/abortable-worker';
+import {fromWorkerError} from '../workers/worker-error';
 
 const NUM_CHANNELS = 2;
 /** Stem-cache entry names this module writes. Exported so probe-side callers
@@ -97,7 +98,7 @@ export function runSeparationInWorker(
           const {drumsLeft, drumsRight, vocalsLeft, vocalsRight} = msg;
           settle.resolve({drumsLeft, drumsRight, vocalsLeft, vocalsRight});
         } else if (msg.type === 'error') {
-          settle.reject(new Error(msg.message));
+          settle.reject(fromWorkerError(msg));
         }
       };
       worker.onerror = e => {

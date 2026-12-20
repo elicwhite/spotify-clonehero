@@ -22,6 +22,10 @@
 import * as ort from 'onnxruntime-web';
 import {getCachedModel} from '../../lyrics-align/model-cache';
 import {assertWebGpuFp16} from '../../onnx/webgpu-capability';
+import {
+  toWorkerError,
+  type WorkerErrorPayload,
+} from '../../workers/worker-error';
 import {separateDrumStem} from '../../tempo-map/stem-separation';
 
 // Same model/cache constants as roformer-separation.ts (client) and
@@ -56,7 +60,7 @@ export type SeparationWorkerMessage =
       vocalsLeft: Float32Array;
       vocalsRight: Float32Array;
     }
-  | {type: 'error'; message: string};
+  | ({type: 'error'} & WorkerErrorPayload);
 
 function post(msg: SeparationWorkerMessage, transfer?: Transferable[]) {
   (self as unknown as Worker).postMessage(msg, {transfer: transfer ?? []});
@@ -144,10 +148,7 @@ self.addEventListener('message', (e: MessageEvent) => {
   const msg = e.data as SeparationWorkerRunRequest;
   if (msg.type === 'run') {
     run(msg).catch(err => {
-      post({
-        type: 'error',
-        message: err instanceof Error ? err.message : String(err),
-      });
+      post({type: 'error', ...toWorkerError(err)});
     });
   }
 });

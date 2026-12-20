@@ -92,7 +92,7 @@ describe('runSeparationInWorker', () => {
       },
     );
 
-    fake!.emit({type: 'error', message: 'boom'});
+    fake!.emit({type: 'error', name: 'Error', message: 'boom'});
 
     await expect(resultPromise).rejects.toThrow('boom');
     expect(fake!.terminated).toBe(true);

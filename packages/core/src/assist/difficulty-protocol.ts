@@ -13,6 +13,7 @@
  */
 
 import type {NoteType} from '@eliwhite/scan-chart';
+import type {WorkerErrorPayload} from '../workers/worker-error';
 import type {OursOutNote} from '../drum-difficulty/ours/reduce';
 import type {OursSongInput} from '../drum-difficulty/ours/featurize';
 import type {ParsedChart} from '../preview/chorus-chart-processing';
@@ -52,7 +53,7 @@ export type DifficultyWorkerRequest =
 export type DifficultyWorkerMessage =
   | {type: 'progress'; percent: number; detail?: string | undefined}
   | {type: 'result'; tiers: DifficultyTiers}
-  | {type: 'error'; message: string};
+  | ({type: 'error'} & WorkerErrorPayload);
 
 // ---------------------------------------------------------------------------
 // Tier payload — produced by `difficulty-tiers.ts`, consumed by

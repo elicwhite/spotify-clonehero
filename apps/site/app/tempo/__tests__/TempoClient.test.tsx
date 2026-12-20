@@ -354,7 +354,11 @@ describe('TempoClient', () => {
     await pickAudioFile();
     await waitFor(() => expect(fakeWorker).not.toBeNull());
 
-    fakeWorker!.emit({type: 'error', message: 'Pipeline exploded'});
+    fakeWorker!.emit({
+      type: 'error',
+      name: 'Error',
+      message: 'Pipeline exploded',
+    });
 
     expect(await screen.findByText('Pipeline exploded')).toBeInTheDocument();
     expect(screen.queryByText('Pick a song file')).not.toBeInTheDocument();

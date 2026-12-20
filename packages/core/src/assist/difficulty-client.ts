@@ -24,6 +24,7 @@
  */
 
 import {makeAbortError, runAbortableWorker} from '../workers/abortable-worker';
+import {fromWorkerError} from '../workers/worker-error';
 import type {OursSongInput} from '../drum-difficulty/ours/featurize';
 import type {ParsedChart} from '../preview/chorus-chart-processing';
 import type {Track} from '../preview/highway/types';
@@ -99,7 +100,7 @@ export async function runDifficultyGeneration(
         } else if (msg.type === 'result') {
           settle.resolve(msg.tiers);
         } else if (msg.type === 'error') {
-          settle.reject(new Error(msg.message));
+          settle.reject(fromWorkerError(msg));
         }
       };
       worker.onerror = e => {

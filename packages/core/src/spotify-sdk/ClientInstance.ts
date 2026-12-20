@@ -29,6 +29,17 @@ export class SpotifyUnavailableError extends Error {
   }
 }
 
+/** The token works but was granted without a scope this request needs. Signing
+ *  in again with the current `SPOTIFY_SCOPES` fixes it. */
+export class SpotifyInsufficientScopeError extends Error {
+  constructor(body: string) {
+    super(
+      `Spotify token is missing a required scope; signing in again grants it. Body: ${body}`,
+    );
+    this.name = 'SpotifyInsufficientScopeError';
+  }
+}
+
 export class MyResponseValidator implements IValidateResponses {
   public async validateResponse(response: Response): Promise<void> {
     switch (response.status) {
@@ -40,6 +51,9 @@ export class MyResponseValidator implements IValidateResponses {
         const body = await response.text();
         if (body.includes('Spotify is unavailable in this country')) {
           throw new SpotifyUnavailableError();
+        }
+        if (body.includes('Insufficient client scope')) {
+          throw new SpotifyInsufficientScopeError(body);
         }
         throw new Error(
           `Bad OAuth request (wrong consumer key, bad nonce, expired timestamp...). Unfortunately, re-authenticating the user won't help here. Body: ${body}`,

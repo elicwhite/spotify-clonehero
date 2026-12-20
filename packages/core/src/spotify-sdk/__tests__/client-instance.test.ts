@@ -1,5 +1,6 @@
 import {
   MyResponseValidator,
+  SpotifyInsufficientScopeError,
   SpotifyUnavailableError,
   getSpotifySdk,
 } from '../ClientInstance';
@@ -43,8 +44,10 @@ describe('Spotify client expected outcomes', () => {
       text: async () => 'Insufficient client scope',
     } as Response;
 
-    await expect(validator.validateResponse(response)).rejects.toThrow(
-      'Insufficient client scope',
+    const rejection = validator.validateResponse(response);
+    await expect(rejection).rejects.toBeInstanceOf(
+      SpotifyInsufficientScopeError,
     );
+    await expect(rejection).rejects.toThrow('Insufficient client scope');
   });
 });

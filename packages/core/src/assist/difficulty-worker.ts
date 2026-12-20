@@ -21,6 +21,7 @@
 
 import {loadOursModels, reduceOurs} from '../drum-difficulty/ours/reduce';
 import {reduceGuitarDifficulties} from '../guitar-difficulty/reduce';
+import {toWorkerError} from '../workers/worker-error';
 import type {
   DifficultyWorkerMessage,
   DifficultyWorkerRequest,
@@ -81,10 +82,7 @@ self.addEventListener('message', (e: MessageEvent) => {
   const msg = e.data as DifficultyWorkerRequest;
   if (msg.type === 'run') {
     run(msg).catch(err => {
-      post({
-        type: 'error',
-        message: err instanceof Error ? err.message : String(err),
-      });
+      post({type: 'error', ...toWorkerError(err)});
     });
   }
 });

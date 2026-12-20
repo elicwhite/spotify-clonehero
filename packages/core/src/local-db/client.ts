@@ -5,6 +5,7 @@ import {normalizeStrForMatching} from './normalize';
 import {LOCAL_DB_MIGRATION_LOCK, getWebLocks, withWebLock} from '../web-locks';
 import {LOCAL_DB_PATH, SQLITE_SIDECARS} from './path';
 import {LocalDbUnavailableError} from './errors';
+import {withTransactionalDdl} from './transactional-ddl';
 
 // The resolved promise IS the cache: `getLocalDb` awaits it on every call, so a
 // second variable holding the same database could only ever disagree with it.
@@ -121,9 +122,8 @@ if (typeof window !== 'undefined') {
 }
 
 /**
- * Kysely's SQLite adapter makes `acquireMigrationLock` a no-op, and reports
- * `supportsTransactionalDdl: false` so migrations commit one at a time. Both
- * follow from its stated assumption that SQLite has a single connection. SQLocal
+ * Kysely's SQLite adapter makes `acquireMigrationLock` a no-op, on its stated
+ * assumption that SQLite has a single connection. SQLocal
  * gives every tab its own connection to the same OPFS file, so two migrators can
  * reach the first `ALTER TABLE ... ADD COLUMN` together and the loser fails on a
  * duplicate column, taking the whole database down with it. This lock is what
@@ -165,7 +165,7 @@ async function openAndMigrate(): Promise<Kysely<DB>> {
         sql`PRAGMA temp_store = MEMORY`,
       ],
     });
-    const {dialect} = client;
+    const dialect = withTransactionalDdl(client.dialect);
     sqlocalClient = client;
     const db = new Kysely<DB>({
       dialect,

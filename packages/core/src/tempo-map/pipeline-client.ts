@@ -13,6 +13,7 @@ import {
   storeStemOpus,
 } from '../audio-pipeline/stem-cache';
 import {makeAbortError, runAbortableWorker} from '../workers/abortable-worker';
+import {fromWorkerError} from '../workers/worker-error';
 import {uniqueBuffers} from '../workers/transfer';
 import type {
   PipelineProgress,
@@ -159,7 +160,7 @@ export async function runTempoPipelineFromPcm<
           if (!vocalsStored) settle.resolve(result);
           else void vocalsStored.then(() => settle.resolve(result));
         } else if (msg.type === 'error') {
-          settle.reject(new Error(msg.message));
+          settle.reject(fromWorkerError(msg));
         }
       };
       worker.onerror = e => {

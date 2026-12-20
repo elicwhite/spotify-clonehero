@@ -1,6 +1,7 @@
 import {useCallback, useEffect, useState} from 'react';
 import {
   RateLimitError,
+  SpotifyInsufficientScopeError,
   SpotifyUnavailableError,
   getSpotifySdk,
 } from './ClientInstance';
@@ -205,18 +206,30 @@ export async function getAllPlaylists(
   return playlists;
 }
 
-async function getAllSavedAlbums(sdk: SpotifyApi) {
+/**
+ * Saved albums are the smaller half of the library, fetched beside playlists.
+ * A token granted without `user-library-read` gets a 403 here, and the SDK
+ * returns `null` for an empty response body. Neither may take the playlists
+ * down with it, so both end the album scan with what it has.
+ */
+export async function getAllSavedAlbums(sdk: SpotifyApi) {
   const items: import('@spotify/web-api-ts-sdk').SavedAlbum[] = [];
   const limit = 50;
   let offset = 0;
   let total: number | null = null;
-  do {
-    // @ts-ignore sdk typing for currentUser saved albums
-    const page = await sdk.currentUser.albums.savedAlbums(limit, offset);
-    if (total == null) total = page.total;
-    items.push(...page.items);
-    offset += limit;
-  } while (total == null || offset < total);
+  try {
+    do {
+      // @ts-ignore sdk typing for currentUser saved albums
+      const page = await sdk.currentUser.albums.savedAlbums(limit, offset);
+      if (page == null) break;
+      if (total == null) total = page.total;
+      items.push(...page.items);
+      offset += limit;
+    } while (total == null || offset < total);
+  } catch (error) {
+    if (!(error instanceof SpotifyInsufficientScopeError)) throw error;
+    console.warn('[Spotify] Skipping saved albums:', error.message);
+  }
 
   return items;
 }

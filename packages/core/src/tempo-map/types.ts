@@ -2,6 +2,8 @@
  * Shared types for the tempo-mapping pipeline (audio → synctrack).
  */
 
+import type {WorkerErrorPayload} from '../workers/worker-error';
+
 export interface TempoEvent {
   /** Wall-clock time of the tempo change, in ms. */
   ms: number;
@@ -196,4 +198,4 @@ export type PipelineWorkerMessage =
    */
   | {type: 'vocals'; vocals: {left: Float32Array; right: Float32Array}}
   | {type: 'result'; result: PipelineResult}
-  | {type: 'error'; message: string};
+  | ({type: 'error'} & WorkerErrorPayload);

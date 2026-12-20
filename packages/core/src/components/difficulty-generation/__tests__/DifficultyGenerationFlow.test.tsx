@@ -428,7 +428,11 @@ describe('DifficultyGenerationFlow', () => {
     fireEvent.click(screen.getByRole('button', {name: 'drop chart'}));
     await waitFor(() => expect(fakeWorker).not.toBeNull());
 
-    fakeWorker!.emit({type: 'error', message: 'Reducer exploded'});
+    fakeWorker!.emit({
+      type: 'error',
+      name: 'Error',
+      message: 'Reducer exploded',
+    });
 
     // In place on the processing screen, not bounced to the picker.
     expect(await screen.findByText('Reducer exploded')).toBeInTheDocument();

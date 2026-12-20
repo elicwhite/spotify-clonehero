@@ -43,6 +43,7 @@ import {
   type StereoStem,
 } from '../audio-pipeline/stem-cache';
 import {uniqueBuffers} from '../workers/transfer';
+import {toWorkerError} from '../workers/worker-error';
 import {beatsToSynctrack, PL_LSQ_TOL_MS_DEFAULT} from './converter';
 import {computeMeterStats} from './meter-confidence';
 import {
@@ -485,10 +486,7 @@ self.addEventListener('message', (e: MessageEvent) => {
   const msg = e.data as PipelineRunRequest;
   if (msg.type === 'run') {
     run(msg).catch(err => {
-      post({
-        type: 'error',
-        message: err instanceof Error ? err.message : String(err),
-      });
+      post({type: 'error', ...toWorkerError(err)});
     });
   }
 });
