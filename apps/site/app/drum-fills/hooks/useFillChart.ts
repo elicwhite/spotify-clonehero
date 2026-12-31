@@ -2,6 +2,7 @@
 
 import {useEffect, useState} from 'react';
 import {parseChartAndIni} from '@eliwhite/scan-chart';
+import {applyIniDelay} from '@musiccharts/core/chart-utils/chartDelay';
 import {getCachedSongsDirectoryHandle} from '@musiccharts/core/local-songs-folder';
 import {getFillById, type FillWithSrs} from '@musiccharts/core/drum-fills/db';
 import {locateAndLoadSong} from '@musiccharts/core/drum-fills/practice/songLocator';
@@ -107,6 +108,7 @@ export function useFillChart(fillId: string): FillChartState {
           }));
           return;
         }
+        applyIniDelay(parsed, chartFiles);
 
         const track = getExpertDrumsTrack(parsed as never);
         if (!track) {

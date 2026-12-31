@@ -16,6 +16,7 @@ import {
 import type {ChartDocument, File} from '@eliwhite/scan-chart';
 
 import {isChartOrIniFileName} from '../chart-files/chart-file-names';
+import {applyIniDelay} from '../chart-utils/chartDelay';
 
 import {drumTypes} from './types';
 
@@ -339,7 +340,7 @@ export function readChart(
   // verbatim, so it would ship a second chart file beside the assembled one.
   const assets = files.filter(f => !isChartOrIniFileName(f.fileName));
 
-  const {parsedChart} = result;
+  const parsedChart = applyIniDelay(result.parsedChart, files);
 
   return {
     parsedChart: iniChartModifiersOverride
