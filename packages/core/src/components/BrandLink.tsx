@@ -32,6 +32,7 @@ export default function BrandLink({variant}: {variant: 'nav' | 'compact'}) {
   const scale = VARIANTS[variant];
   return (
     <Link
+      prefetch={false}
       href="/"
       aria-label="Music Charts Tools home"
       title="Music Charts Tools"

@@ -136,6 +136,7 @@ export default function AccountClient({
                         className="flex items-center justify-between p-4 border border-border rounded-lg hover:bg-muted/50 transition-colors">
                         <div className="flex-1">
                           <Link
+                            prefetch={false}
                             href="/sheet-music/[slug]"
                             as={getSheetMusicUrl(
                               song.artist,

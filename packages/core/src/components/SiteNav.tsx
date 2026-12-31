@@ -39,7 +39,7 @@ export default function SiteNav() {
           <BrandLink variant="nav" />
           <div className="flex shrink-0 flex-row items-center gap-1">
             {AUDIENCE_LINKS.map(({href, label}) => (
-              <Link key={href} href={href}>
+              <Link prefetch={false} key={href} href={href}>
                 <Button variant="ghost" className="px-2 font-semibold md:px-4">
                   {label}
                 </Button>

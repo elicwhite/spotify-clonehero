@@ -1,18 +1,12 @@
+import {loadNextConfig} from './loadNextConfig';
+
 type HeaderRule = {
   source: string;
   headers: Array<{key: string; value: string}>;
 };
 
 function loadHeaders(): Promise<HeaderRule[]> {
-  const previous = process.env.NODE_ENV;
-  (process.env as any).NODE_ENV = 'development';
-  try {
-    jest.resetModules();
-    const config = require('../next.config.js');
-    return config.headers();
-  } finally {
-    (process.env as any).NODE_ENV = previous;
-  }
+  return loadNextConfig().headers();
 }
 
 describe('Apple Music connector response headers', () => {

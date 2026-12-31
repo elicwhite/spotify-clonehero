@@ -7,7 +7,7 @@ import {filterTasteBreadcrumb, filterTasteTransaction} from '../taste-filters';
  * assertion passing.
  */
 describe('filterTasteTransaction', () => {
-  // tracesSampleRate is 1 and @sentry/nextjs adds browserTracing
+  // Traces are sampled and @sentry/nextjs adds browserTracing
   // unconditionally, so an ungated transaction carries `http.client` spans for
   // api.spotify.com playlist and track URLs.
   it('drops a transaction recorded on a taste-data route', () => {

@@ -35,10 +35,10 @@ export function LandingFooter({children}: {children?: ReactNode}) {
           'flex justify-end gap-4 text-xs text-muted-foreground',
           children ? 'mt-8' : null,
         )}>
-        <Link href="/storage" className="hover:underline">
+        <Link prefetch={false} href="/storage" className="hover:underline">
           Storage
         </Link>
-        <Link href="/privacy" className="hover:underline">
+        <Link prefetch={false} href="/privacy" className="hover:underline">
           Privacy
         </Link>
       </div>

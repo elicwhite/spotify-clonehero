@@ -84,6 +84,19 @@ const nextConfig = {
   },
   async headers() {
     return crossOriginIsolationHeaders([
+      // One highway loads about 60 textures. Without a max-age the browser
+      // revalidates each of them on every visit, and Vercel bills each
+      // revalidation as a CDN request. The names carry no hash, so a texture
+      // whose pixels change needs a new file name to reach returning users.
+      {
+        source: '/assets/preview/:path*',
+        headers: [
+          {
+            key: 'Cache-Control',
+            value: 'public, max-age=2592000, stale-while-revalidate=31536000',
+          },
+        ],
+      },
       // MusicKit's authorization popup requires a non-isolated opener.
       // This later, exact route rule overrides the site-wide isolation policy.
       {

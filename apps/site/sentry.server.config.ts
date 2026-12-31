@@ -6,6 +6,7 @@ import * as Sentry from '@sentry/nextjs';
 import {
   getSentryEnvironment,
   isSentryEnabled,
+  TRACES_SAMPLE_RATE,
 } from '@musiccharts/core/sentry/environment';
 
 const sentryEnvironment = getSentryEnvironment(process.env['VERCEL_ENV']);
@@ -18,7 +19,7 @@ Sentry.init({
   enabled: isSentryEnabled(sentryEnvironment),
 
   // Define how likely traces are sampled. Adjust this value in production, or use tracesSampler for greater control.
-  tracesSampleRate: 1,
+  tracesSampleRate: TRACES_SAMPLE_RATE,
 
   // Enable sending user PII (Personally Identifiable Information)
   // https://docs.sentry.io/platforms/javascript/guides/nextjs/configuration/options/#sendDefaultPii

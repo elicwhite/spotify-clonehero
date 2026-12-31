@@ -36,7 +36,7 @@ export default function HeaderAuthControls({
 
   if (!user) {
     return (
-      <Link href={href}>
+      <Link prefetch={false} href={href}>
         <Button variant="default" size="sm" className={cn('ml-2', buttonClass)}>
           Log In
         </Button>
@@ -46,7 +46,7 @@ export default function HeaderAuthControls({
 
   return (
     <div className="flex items-center gap-2 ml-2">
-      <Link href="/account">
+      <Link prefetch={false} href="/account">
         <Button variant="secondary" size="sm" className={buttonClass}>
           Account
         </Button>

@@ -6,6 +6,7 @@ import * as Sentry from '@sentry/nextjs';
 import {
   getSentryEnvironment,
   isSentryEnabled,
+  TRACES_SAMPLE_RATE,
 } from '@musiccharts/core/sentry/environment';
 import {rendersPersonalTasteData} from '@musiccharts/core/apple-music/private-route';
 import {markReplayRegistered} from '@musiccharts/core/sentry/replay';
@@ -52,7 +53,7 @@ Sentry.init({
   integrations: initialIntegrations(),
 
   // Define how likely traces are sampled. Adjust this value in production, or use tracesSampler for greater control.
-  tracesSampleRate: 1,
+  tracesSampleRate: TRACES_SAMPLE_RATE,
 
   // Define how likely Replay events are sampled.
   // This sets the sample rate to be 10%. You may want this to be 100% while

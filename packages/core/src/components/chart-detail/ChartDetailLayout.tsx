@@ -26,7 +26,7 @@ export default function ChartDetailLayout({
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
   const backButton = (
-    <Link href={backHref}>
+    <Link prefetch={false} href={backHref}>
       <Button variant="ghost" size="icon" className="rounded-full">
         <ArrowLeft className="h-6 w-6" />
       </Button>

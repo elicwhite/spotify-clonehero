@@ -69,6 +69,7 @@ export default function Search({
           <div className="space-y-2">
             {search.results.data.map(song => (
               <Link
+                prefetch={false}
                 href="/karaoke/[slug]"
                 as={getKaraokeUrl(song.artist, song.name, song.md5)}
                 key={song.md5}
